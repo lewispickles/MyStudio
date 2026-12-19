@@ -24,6 +24,9 @@ DisableDirPage=no
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
+; Per-user install that never runs elevated. Windows' RedirectionGuard would be inherited by the
+; setup script and block the folder links Python's installer (uv) creates (error 448).
+RedirectionGuard=no
 OutputDir=Output
 OutputBaseFilename=MyStudio-Setup-{#MyAppVersion}
 SetupIconFile=..\studio\web\icon.ico
