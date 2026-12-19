@@ -101,7 +101,9 @@ if (-not (Test-Path $Py)) {
 
 # 4. Graphics card support + PyTorch for the chosen card
 $tv = ""
-try { $tv = (& $Py -c "import torch;print(torch.__version__)" 2>$null) | Select-Object -Last 1 } catch {}
+# read the installed version without importing torch (importing prints harmless warnings that
+# PowerShell would treat as an error)
+try { $tv = (& $Py -c "import importlib.metadata as m; print(m.version('torch'))" 2>$null) | Select-Object -Last 1 } catch {}
 $want = if ($Gpu -eq "nvidia") { "cu12" } else { "rocm" }
 if ("$tv" -notmatch $want) {
   if ($tv) {

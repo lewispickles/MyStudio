@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Updates are quicker: graphics card support is no longer re-checked from scratch on every update.
+
 ## 1.0.0
 
 The first installable release.
