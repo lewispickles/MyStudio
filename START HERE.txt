@@ -1,0 +1,168 @@
+=====================================================
+   MY MUSIC STUDIO  -  start here
+=====================================================
+
+INSTALLING
+----------
+Run MyStudio-Setup.exe (from the Releases page of
+github.com/lewispickles/MyStudio). It checks which graphics
+card your PC has - AMD Radeon or NVIDIA GeForce RTX - and sets
+itself up for it. Then it downloads the music engine and models
+(about 20 GB) and tunes itself once for your graphics card.
+Allow 20-60 minutes, depending on your internet.
+If Windows says "Windows protected your PC", press
+"More info" then "Run anyway" - the installer isn't signed by
+a paid certificate, that's all.
+
+The name next to the title - "AMD Mode" or "NVIDIA Mode" -
+shows which graphics card the studio is using.
+
+
+HOW TO START
+------------
+Double-click "My Music Studio" on your desktop or Start menu.
+(Or double-click "Start Music Studio.bat" in this folder.)
+
+The studio opens in your web browser. It takes about a
+minute to warm up - the dot in the top-right corner turns
+green when it's ready. (You can type your idea while it
+warms up.)
+
+
+HOW TO MAKE A SONG
+------------------
+1. Type what your song is about.
+   e.g. "a summer night drive with someone I miss"
+   No ideas? Press "Surprise me".
+2. Pick a style - 30 of them, from Vocal House, Afro House,
+   Tech House and Techno to Pop, Amapiano and Reggae.
+3. Pick a voice: Female, Male, Duet or No vocals.
+4. Pick a mood if you like, a length, and how much bass:
+   Natural, More bass (the default) or Heavy bass.
+   The studio remembers your bass choice.
+   Lengths: Short (1 min), Radio edit (3 min), Long (4.5 min)
+   or Extended mix (6 min, with DJ-friendly drum intro/outro).
+5. "Sections change" - how often the track moves to a new
+   part: every 16, 32 or 64 beats. The star marks what's
+   usual for the style (32 beats = 8 bars for house). The
+   lyrics are sized to match, and the song length is rounded
+   to whole sections so it lines up for DJ mixing.
+6. Press "Make my song".
+
+The studio writes the lyrics for you and shows them first,
+so you can change any words. Then press "Go".
+(Tick "Just make it" under More options to skip that step.)
+
+On this PC a 3-minute song takes about a minute, and a
+6-minute extended mix about two and a half minutes.
+
+
+MASTER IT YOURSELF
+------------------
+Every song is mastered automatically, but you can shape it
+yourself: press "Master it" on any song.
+* Press play - you hear every change instantly.
+* Try a quick look: Club loud, Spotify-ready, Warm & deep,
+  Bright & crisp, Big & wide - then fine-tune the sliders
+  (Bass, Sub punch, Clean up, Vocal presence, Sparkle, Punch,
+  Width, Loudness).
+* "Original / Your master" switches between the raw
+  recording and your version, to compare.
+* "Save as my master" makes it the song's MP3 and WAV.
+  The raw recording is always kept, so you can re-master
+  any time, or press "Back to studio pick".
+Loudness guide: Spotify about -14, radio about -10,
+club about -8.
+
+
+STEMS (SEPARATE PARTS)
+----------------------
+Press "Stems" on any song to split it into four WAV files:
+Vocals, Drums, Bass and Music (everything else). Great for
+DJ sets, acapellas, remixes and edits. It takes about a
+third of the song's length (a 6-minute song: about a minute).
+Download them one by one or all together as a zip. They're
+also saved in the song's folder, in "Stems".
+
+
+USE IT ON YOUR PHONE, TABLET OR LAPTOP
+--------------------------------------
+1. Start the studio on this PC as normal.
+2. Press "Use on phone" (top right of the studio).
+3. Scan the code with your phone's camera, or type the
+   address shown (e.g. http://192.168.1.20:7865) into the
+   phone's web browser.
+The phone must be on the same Wi-Fi/network as this PC.
+Songs are made on this PC's graphics card and play on the
+phone. You can make, play and download songs from any device.
+Keep the studio open on at least one device, or it switches
+itself off after a minute and a half.
+If the address stops working, it may have changed - press
+"Use on phone" again to see the current one.
+
+
+YOUR SONGS
+----------
+Everything you make is saved in the "My Songs" folder here,
+as both MP3 (small, for your phone) and WAV (full quality),
+plus a lyrics text file.
+
+The "My Songs" tab lets you play, download, favourite or
+remove songs. Removed songs go to "My Songs\.deleted" in case
+you change your mind.
+
+
+HANDY TIPS
+----------
+* "Another version" keeps the same lyrics and style but gives
+  you a fresh performance - try a few and keep the best one.
+* Every new song is automatically "mastered" - polished, made
+  punchy and brought up to the loudness of songs on Spotify -
+  so it sounds great on headphones, speakers and in the car.
+* Songs made before mastering was added have a "Remaster"
+  button that makes a polished copy - or use "Master it".
+* Want more bass on a song you've already made? Press
+  "More bass" or "Heavy bass" on it (in My Songs, press the
+  ... button first). This makes a bass-boosted copy and keeps
+  the original.
+* In the lyrics, lines like [Verse], [Chorus] and [Bridge] tell
+  the singer which part of the song they're on.
+* Short, simple, rhyming lines are sung best.
+* "More options" lets you:
+    - make the result more faithful or more adventurous
+    - write your own lyrics
+    - choose the singing language
+    - set the speed of the song
+    - remix one of your own audio files in a new style
+
+
+UPDATES
+-------
+When a new version is out, a bar appears at the top of the
+studio. Press "Update now" (on the PC itself) - the studio
+closes, updates, and reopens by itself. Your songs, models
+and settings are all kept.
+
+
+CLOSING THE STUDIO
+------------------
+Just close the browser tab. The studio switches itself off
+about a minute and a half later.
+
+
+IF SOMETHING GOES WRONG
+-----------------------
+1. Close the studio and start it again.
+2. Restart the PC.
+3. Double-click "fix-it.bat" (or "Repair My Music Studio" in
+   the Start menu) - it checks everything and repairs anything
+   broken. Your songs are never touched.
+   The graphics card tune-up only ever runs once. If you change
+   graphics card it runs again by itself; to force it, run
+   fix-it.bat -Retune
+4. Still stuck? Update your graphics driver (AMD Software:
+   Adrenalin Edition, or NVIDIA GeForce/Studio driver) and
+   run fix-it.bat again.
+
+If the studio never turns green, open runtime\studio.log -
+the last few lines say what went wrong.

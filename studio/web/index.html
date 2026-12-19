@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Music Studio</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="bg-glow"></div>
+
+<header class="topbar">
+  <div class="brand"><span class="logo">🎵</span> My Music Studio <span class="mode-badge hidden" id="modeBadge"></span></div>
+  <nav class="tabs">
+    <button class="tab active" data-view="create">Create</button>
+    <button class="tab" data-view="library">My Songs <span id="songCount" class="pill"></span></button>
+  </nav>
+  <div class="status" id="status"><span class="dot"></span><span id="statusText">Warming up…</span></div>
+  <button class="ghost small hidden" id="phoneBtn" title="Open the studio on your phone, tablet or laptop">📱 <span class="phone-label">Use on phone</span></button>
+</header>
+
+<div class="update-bar hidden" id="updateBar">
+  <span>✨ <b>A new version of the studio is ready</b> <span class="muted" id="updateVer"></span></span>
+  <button class="ghost small" id="updateNotes">What's new</button>
+  <button class="cta compact small-cta" id="updateNow"><span class="cta-label">Update now</span></button>
+  <span class="muted small hidden" id="updateOnPc">Open the studio on the PC to update.</span>
+  <button class="modal-x static" id="updateHide" aria-label="Hide">✕</button>
+</div>
+
+<div class="modal hidden" id="notesModal">
+  <div class="modal-card wide">
+    <button class="modal-x" id="notesClose" aria-label="Close">✕</button>
+    <h3>What's new <span class="muted" id="notesVer"></span></h3>
+    <div class="notes" id="notesBody"></div>
+  </div>
+</div>
+
+<div class="modal hidden" id="phoneModal">
+  <div class="modal-card">
+    <button class="modal-x" id="phoneClose" aria-label="Close">✕</button>
+    <h3>Use the studio on another device</h3>
+    <p class="muted">Make sure your phone, tablet or laptop is on the <b>same Wi-Fi</b> as this PC, then scan the code with its camera:</p>
+    <div class="qr" id="phoneQr"></div>
+    <p class="muted small">Or type this into its web browser:</p>
+    <div class="url-row"><code id="phoneUrl"></code><button class="ghost small" id="copyUrl">Copy</button></div>
+    <p class="muted small">The studio needs to be running on this PC. Songs are made here on your graphics card and play on the other device.</p>
+  </div>
+</div>
+
+<main>
+  <!-- ============================== CREATE ============================== -->
+  <section id="view-create" class="view active">
+    <div class="create-grid">
+      <div class="panel form-panel">
+        <h2 class="step"><span>1</span> What's your song about?</h2>
+        <textarea id="idea" rows="3" maxlength="400"
+          placeholder="e.g. a summer night drive with someone I miss"></textarea>
+        <div class="idea-tools">
+          <button class="ghost small" id="surprise">🎲 Surprise me</button>
+          <span class="muted small" id="ideaCount">0 / 400</span>
+        </div>
+
+        <h2 class="step"><span>2</span> Pick a style</h2>
+        <div class="genre-filters" id="genreFilters"></div>
+        <div class="genre-grid" id="genreGrid"></div>
+
+        <div class="row-2">
+          <div>
+            <h2 class="step"><span>3</span> Voice</h2>
+            <div class="chips" id="voiceChips"></div>
+          </div>
+          <div>
+            <h2 class="step"><span>4</span> Mood <em class="muted">(optional)</em></h2>
+            <div class="chips" id="moodChips"></div>
+          </div>
+        </div>
+
+        <div class="row-2">
+          <div>
+            <h2 class="step"><span>5</span> Length</h2>
+            <div class="chips" id="lengthChips"></div>
+          </div>
+          <div>
+            <h2 class="step"><span>6</span> Bass</h2>
+            <div class="chips" id="bassChips"></div>
+          </div>
+        </div>
+
+        <div class="phrase-block">
+          <h2 class="step"><span>7</span> Sections change <em class="muted" id="phraseHint">(set by the style)</em></h2>
+          <div class="chips" id="phraseChips"></div>
+        </div>
+
+        <details class="more" id="moreOptions">
+          <summary>More options</summary>
+          <div class="more-grid">
+            <label class="opt" title="Lower keeps closer to your choices. Higher lets the studio take more creative risks.">
+              <span>Creativity</span>
+              <div class="slider-row"><small>Faithful</small><input type="range" id="creativity" min="0" max="1" step="0.05" value="0.5"><small>Adventurous</small></div>
+            </label>
+            <label class="opt" title="Pick the language the vocals are sung in.">
+              <span>Singing language</span>
+              <select id="language">
+                <option value="en">English</option><option value="es">Spanish</option><option value="fr">French</option>
+                <option value="de">German</option><option value="it">Italian</option><option value="pt">Portuguese</option>
+                <option value="ja">Japanese</option><option value="ko">Korean</option><option value="zh">Chinese</option>
+              </select>
+            </label>
+            <label class="opt" title="Set the speed of the song yourself. Leave on Auto to use the style's usual speed.">
+              <span>Speed (beats per minute)</span>
+              <div class="slider-row"><input type="range" id="bpm" min="60" max="180" step="1" value="0"><b id="bpmLabel">Auto</b></div>
+            </label>
+            <label class="opt toggle" title="Skip the lyrics check and go straight to making the song.">
+              <input type="checkbox" id="justMake"><span>Just make it — skip the lyrics check</span>
+            </label>
+            <label class="opt toggle" title="Write your own lyrics instead of having them written for you.">
+              <input type="checkbox" id="ownLyrics"><span>I'll write my own lyrics</span>
+            </label>
+            <div class="opt" title="Upload a song and the studio will make a new version of it in your chosen style.">
+              <span>Remix one of your own audio files <em class="muted">(optional)</em></span>
+              <div class="remix-row">
+                <label class="ghost small file-btn">📁 Choose file<input type="file" id="remixFile" accept=".mp3,.wav,.flac,.ogg,.m4a" hidden></label>
+                <span id="remixName" class="muted small">None chosen</span>
+                <button class="ghost small hidden" id="remixClear">✕</button>
+              </div>
+              <div class="slider-row hidden" id="remixStrengthRow" title="How closely the remix follows your original song."><small>Loose</small><input type="range" id="remixStrength" min="0.2" max="1" step="0.05" value="0.6"><small>Close</small></div>
+            </div>
+          </div>
+        </details>
+
+        <button class="cta" id="makeBtn" disabled>
+          <span class="cta-label">✨ Make my song</span>
+        </button>
+        <p class="hint muted" id="makeHint">Type an idea and pick a style to get started.</p>
+      </div>
+
+      <!-- right column -->
+      <div class="panel side-panel">
+        <div id="sideEmpty" class="side-empty">
+          <div class="vinyl"><div class="label">🎵</div></div>
+          <h3>Your song will appear here</h3>
+          <p class="muted">Lyrics are written for you, then the music is made on your PC. A 3-minute song takes about a minute.</p>
+        </div>
+
+        <!-- Lyrics review -->
+        <div id="review" class="hidden">
+          <div class="review-head">
+            <h3>Here's what I came up with</h3>
+            <p class="muted small">Change anything you like, then press Go.</p>
+          </div>
+          <label class="field"><span>Song title</span><input id="rvTitle" maxlength="80"></label>
+          <label class="field"><span>Lyrics</span><textarea id="rvLyrics" rows="14" spellcheck="true"></textarea></label>
+          <p class="muted small">Tip: lines in [square brackets] like [Chorus] tell the singer which part of the song it is.</p>
+          <details class="field"><summary class="small">Sound description</summary><textarea id="rvStyle" rows="4"></textarea></details>
+          <div class="review-actions">
+            <button class="ghost" id="rewriteBtn">🔄 Write new lyrics</button>
+            <button class="cta compact" id="goBtn">▶ Go</button>
+          </div>
+        </div>
+
+        <!-- Progress -->
+        <div id="progress" class="hidden">
+          <div class="eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <h3 id="pgStage">Getting ready…</h3>
+          <div class="bar"><div id="pgFill"></div></div>
+          <p class="muted" id="pgEta"></p>
+        </div>
+
+        <!-- Result -->
+        <div id="result" class="hidden"></div>
+
+        <!-- Error -->
+        <div id="errorBox" class="hidden error-box">
+          <div class="big">😕</div>
+          <h3>That didn't work</h3>
+          <p id="errorText"></p>
+          <button class="ghost" id="errorBack">Back</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== LIBRARY ============================== -->
+  <section id="view-library" class="view">
+    <div class="lib-head">
+      <h2>My Songs</h2>
+      <div class="lib-tools">
+        <input id="libSearch" placeholder="🔍 Search songs">
+        <button class="ghost small" id="favFilter">♡ Favourites</button>
+        <button class="ghost small" id="openFolder">📂 Open folder</button>
+      </div>
+    </div>
+    <div id="libList" class="lib-list"></div>
+    <div id="libEmpty" class="side-empty hidden">
+      <div class="vinyl"><div class="label">🎵</div></div>
+      <h3>No songs yet</h3>
+      <p class="muted">Head to Create and make your first one!</p>
+    </div>
+  </section>
+</main>
+
+<!-- bottom player -->
+<footer class="player hidden" id="player">
+  <button class="play-btn" id="plPlay">▶</button>
+  <div class="pl-info"><b id="plTitle"></b><small id="plSub" class="muted"></small></div>
+  <canvas id="plWave" height="44"></canvas>
+  <span class="muted small" id="plTime">0:00</span>
+</footer>
+<audio id="audio" preload="auto"></audio>
+
+<div id="toast" class="toast"></div>
+<script src="app.js"></script>
+<script src="mastering.js"></script>
+</body>
+</html>

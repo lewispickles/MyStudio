@@ -1,0 +1,13 @@
+{
+  "_note": "Starting point for AMD Radeon cards (measured on an RX 9070 XT, 16 GB). The one-time self-tune saves what fits each PC to runtime/tuned_settings.json. Measured: XL+offload 3-min song ~35-50s; standard turbo ~27s, no offload, 10.3 GB peak.",
+  "dit_model": "acestep-v15-xl-turbo",
+  "fallback_dit_model": "acestep-v15-turbo",
+  "lm_model": "acestep-5Hz-lm-1.7B",
+  "dtype": "bfloat16",
+  "offload_to_cpu": true,
+  "offload_dit_to_cpu": false,
+  "inference_steps": 8,
+  "shift": 3.0,
+  "seconds_per_minute": 20.0,
+  "overhead_seconds": 15.0
+}

@@ -1,0 +1,13 @@
+{
+  "_note": "Starting point for NVIDIA GeForce RTX cards. The installer's one-time self-tune (tools/autotune.py) checks what fits this exact card and saves the result to runtime/tuned_settings.json.",
+  "dit_model": "acestep-v15-xl-turbo",
+  "fallback_dit_model": "acestep-v15-turbo",
+  "lm_model": "acestep-5Hz-lm-1.7B",
+  "dtype": "bfloat16",
+  "offload_to_cpu": true,
+  "offload_dit_to_cpu": false,
+  "inference_steps": 8,
+  "shift": 3.0,
+  "seconds_per_minute": 15.0,
+  "overhead_seconds": 15.0
+}

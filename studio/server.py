@@ -1,0 +1,979 @@
+"""My Music Studio — local web server.
+
+Serves the custom interface and talks to the music engine. One song is made at a
+time; extra requests wait in a queue.
+"""
+from __future__ import annotations
+
+import json
+import os
+import queue
+import random
+import re
+import shutil
+import sys
+import threading
+import time
+import traceback
+import uuid
+import webbrowser
+from datetime import datetime
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import engine_bridge as eb  # noqa: E402  (sets up environment before torch loads)
+import master  # noqa: E402
+import structure  # noqa: E402
+import updates  # noqa: E402
+
+from fastapi import FastAPI, HTTPException, UploadFile, File, Request  # noqa: E402
+from fastapi.responses import FileResponse, JSONResponse  # noqa: E402
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+from pydantic import BaseModel  # noqa: E402
+import uvicorn  # noqa: E402
+
+ROOT = eb.ROOT
+STUDIO = ROOT / "studio"
+SONGS = ROOT / "My Songs"
+UPLOADS = ROOT / "runtime" / "uploads"
+WORK = ROOT / "runtime" / "work"
+for d in (SONGS, UPLOADS, WORK):
+    d.mkdir(parents=True, exist_ok=True)
+
+PRESETS = json.loads((STUDIO / "presets.json").read_text(encoding="utf-8"))
+GENRES = {g["id"]: g for g in PRESETS["genres"]}
+VOICES = {v["id"]: v for v in PRESETS["voices"]}
+MOODS = {m["id"]: m for m in PRESETS["moods"]}
+LENGTHS = {l["id"]: l for l in PRESETS["lengths"]}
+PORT = 7865
+# Share on the home network unless tuned_settings.json says "share_on_network": false
+LAN_MODE = bool(eb.SETTINGS.get("share_on_network", True))
+
+engine = eb.Engine()
+app = FastAPI(title="My Music Studio")
+
+# ------------------------------------------------------------------ helpers
+
+
+def friendly_error(exc: BaseException | str) -> str:
+    text = str(exc).lower()
+    if "out of memory" in text or "hip out of memory" in text or "oom" in text:
+        return "Your graphics card ran out of room. Try a shorter length, then try again."
+    if "not initialized" in text or "not loaded" in text:
+        return "The studio is still warming up. Give it a few seconds and try again."
+    if "no such file" in text or "not found" in text:
+        return "A file the studio needed was missing. Run fix-it.bat to repair it."
+    return "Something went wrong making that song. Please try again — if it keeps happening, restart the studio."
+
+
+def phrase_words(phrase: int) -> str:
+    bars = max(1, phrase // 4)
+    return f"DJ-friendly {bars}-bar phrases"
+
+
+STYLE_LIMIT = 510  # the engine reads at most ~512 characters of description
+
+
+def build_style(genre: dict, voice: dict, mood: dict | None, extra: str = "",
+                bass_level: str = "normal", phrase: int | None = None) -> str:
+    """Most important first; if it's too long, the least important extras are dropped
+    (never cut mid-word)."""
+    vocal = ("instrumental, no vocals" if voice["id"] == "none"
+             else f'{genre.get("vocal_hint", "")} {voice["style"]}'.strip())
+    must = [genre["style"], vocal]
+    optional = [  # (priority, text) - lower number survives longer
+        (1, extra.strip() if extra else ""),
+        (2, master.style_words(bass_level)),
+        (3, mood["style"] if mood else ""),
+        (4, "professionally mixed and mastered"),
+        (5, phrase_words(phrase or genre.get("phrase", 32)) if genre.get("form") == "club" else ""),
+        (6, "clear upfront lead vocal" if voice["id"] != "none" else ""),
+    ]
+    optional = [o for o in optional if o[1]]
+    while True:
+        order = {"must": must, "opt": [o[1] for o in sorted(optional)]}
+        style = ", ".join([order["must"][0], *(x for x in order["opt"][:2] if x), order["must"][1],
+                           *order["opt"][2:]])
+        if len(style) <= STYLE_LIMIT or not optional:
+            break
+        optional.remove(max(optional))  # drop the least important extra
+    if len(style) > STYLE_LIMIT:
+        style = style[:STYLE_LIMIT].rsplit(",", 1)[0]
+    return style
+
+
+def slug(text: str) -> str:
+    s = re.sub(r"[^\w\s-]", "", text).strip()
+    s = re.sub(r"\s+", " ", s)
+    return (s[:60] or "Untitled").strip()
+
+
+_SMALL = {"a", "an", "the", "and", "but", "or", "for", "nor", "on", "at", "to", "by", "of", "in",
+          "with", "from", "into", "up", "as"}
+
+
+def smart_title(text: str) -> str:
+    words = text.split()
+    out = []
+    for i, w in enumerate(words):
+        lw = w.lower()
+        if 0 < i < len(words) - 1 and lw in _SMALL:
+            out.append(lw)
+        else:
+            out.append(w[:1].upper() + w[1:].lower() if not w[1:].isupper() or len(w) > 3 else w)
+    return " ".join(out)
+
+
+def guess_title(idea: str, lyrics: str) -> str:
+    # Prefer the first chorus line, else the idea.
+    m = re.search(r"\[chorus[^\]]*\]\s*\n\s*([^\n\[]+)", lyrics or "", re.I)
+    if m:
+        line = m.group(1).strip().strip(",.!?;:")
+        if 2 <= len(line.split()) <= 7:
+            return smart_title(line)
+    words = re.sub(r"[^\w\s']", "", idea).split()[:7]
+    while len(words) > 2 and words[-1].lower() in _SMALL:
+        words.pop()
+    return smart_title(" ".join(words)) or "Untitled"
+
+
+# A few hundred of the most common English words — enough to tell real lyrics from gibberish.
+_COMMON_EN = set("""
+a about after again all alone always am an and any are around as at away baby back be because been before
+believe better between big body both bring but by call came can can't care change chance close come comes cold
+could dance dancing day days did do does don't done down dream dreams each end enough even ever every eyes face
+fall feel feeling feels find fire first floor fly for forever free friend friends from get girl give go goes going
+gone good got hands happy hard have he head hear heart heat here high hold home how i i'll i'm i've if in inside
+into is it it's just keep kiss know last late leave left let life light like little live long look looking lose
+lost love made make me mind more morning move much music my never new night no not nothing now of oh on once one
+only open or our out over people play rain ready right road run said same say see shine should show side sky
+so some something song soul stay still stop summer sun take talk tell than that that's the their them then there
+these they thing things think this through time to together tonight too touch true try turn under until up us
+wait walk want was way we we're were what when where while who why wild will wind with without world you you're
+your yeah feel beat rhythm groove fire city alive tonight free sunshine sea beach water fly higher heart
+""".split())
+
+
+_STOP = {"the", "a", "an", "and", "of", "to", "in", "on", "at", "my", "me", "i", "it", "is", "with", "for",
+         "about", "song", "that", "this", "we", "our", "your", "you", "from", "by", "up", "into"}
+
+
+def score_lyrics(lyrics: str, idea: str, language: str) -> tuple[float, str]:
+    """0..1+: real words, sticks to the idea, has the parts we need to build the structure."""
+    words = [w.strip(".,!?'\"()-").lower() for line in lyrics.splitlines()
+             if not line.strip().startswith("[") for w in line.split()]
+    words = [w for w in words if w]
+    if not words:
+        return 0.0, "empty"
+    real = (sum(1 for w in words if w in _COMMON_EN) / len(words)) if language == "en" else 0.5
+    real_score = min(1.0, real / 0.45)
+    idea_words = {w.strip(".,!?'\"").lower() for w in idea.split()} - _STOP
+    idea_words = {w for w in idea_words if len(w) > 2}
+    text = " ".join(words)
+    topic = (sum(1 for w in idea_words if w[:5] in text) / len(idea_words)) if idea_words else 1.0
+    parts = structure.parse_parts(lyrics)
+    shape = (("chorus" in parts) + ("verse1" in parts) + ("verse2" in parts) + ("pre" in parts or "bridge" in parts)) / 4
+    score = 0.4 * real_score + 0.3 * min(1.0, topic / 0.5) + 0.3 * shape
+    return score, f"real {real:.0%}, on-topic {topic:.0%}, shape {shape:.0%}"
+
+
+def lyrics_look_real(lyrics: str, language: str) -> bool:
+    if language != "en":
+        return True  # only checked for English
+    words = [w.strip(".,!?'\"()-").lower() for line in lyrics.splitlines()
+             if not line.strip().startswith("[") for w in line.split()]
+    words = [w for w in words if w]
+    if len(words) < 12:
+        return True
+    hits = sum(1 for w in words if w in _COMMON_EN)
+    return hits / len(words) >= 0.25
+
+
+_SECTIONS = ("intro", "verse", "pre-chorus", "pre chorus", "chorus", "post-chorus", "hook", "bridge",
+             "outro", "build", "drop", "breakdown", "instrumental", "interlude", "solo", "refrain",
+             "break", "rap", "spoken", "final chorus", "ending", "inst")
+
+
+_STAGE_WORDS = re.compile(r"\b(starts?|begins?|enters?|fades? (in|out)|kicks? in|comes? in|plays?|"
+                          r"continues?|stops?|drops? out|builds? up)\b", re.I)
+
+
+def _clean_tag(line: str) -> str | None:
+    """Keep section labels tidy: one optional descriptor. Short labels such as
+    [Drum Break] or [Guitar Solo] are kept; stage directions like
+    "[Drum machine beat starts]" are dropped so the singer doesn't sing them."""
+    inner = line.strip()[1:-1].strip()
+    low = inner.lower()
+    head, _, desc = inner.partition(" - ")
+    if not low.startswith(_SECTIONS) and (len(head.split()) > 3 or _STAGE_WORDS.search(inner)):
+        return None
+    desc = desc.split(",")[0].strip()
+    return f"[{head.strip()} - {desc}]" if desc else f"[{head.strip()}]"
+
+
+def tidy_lyrics(lyrics: str) -> str:
+    lines = []
+    for l in (lyrics or "").replace("\r", "").split("\n"):
+        s = l.strip()
+        if s.startswith("[") and s.endswith("]"):
+            t = _clean_tag(s)
+            if t is None:
+                continue
+            l = t
+        lines.append(l.rstrip())
+    out, blank = [], False
+    for l in lines:
+        if not l.strip():
+            if not blank and out:
+                out.append("")
+            blank = True
+            continue
+        blank = False
+        out.append(l)
+    return "\n".join(out).strip()
+
+
+LANG_NAMES = {"en": "English", "es": "Spanish", "fr": "French", "de": "German", "it": "Italian",
+              "pt": "Portuguese", "ja": "Japanese", "ko": "Korean", "zh": "Chinese"}
+
+
+def write_song_text(idea: str, genre: dict, voice: dict, mood: dict | None, language: str,
+                    creativity: float = 0.5, length: str = "normal",
+                    bass_level: str = "normal", phrase: int | None = None) -> dict:
+    phrase = int(phrase or genre.get("phrase", 32))
+    instrumental = voice["id"] == "none"
+    mood_txt = f'{mood["name"].lower()} ' if mood else ""
+    lang = LANG_NAMES.get(language, "English")
+    form = genre.get("form", "song")
+    # keep the request short and focused on the idea - the songwriter follows short prompts best
+    query = (f"A {mood_txt}{genre['name']} song about {idea.strip()}. "
+             f"{'Instrumental, no vocals.' if instrumental else voice['style'] + ', sung in ' + lang + '.'} "
+             f"{structure.MATERIAL_REQUEST.get(form, structure.MATERIAL_REQUEST['song'])}. "
+             f"{genre.get('lyric_style', '').capitalize()}.")
+    temperature = 0.7 + 0.3 * creativity
+    best, best_score, res = None, -1e9, None
+    for attempt in range(3):  # write up to 3 drafts and keep the best one
+        res = engine.write_song(query, instrumental=instrumental, language=language,
+                                temperature=temperature)
+        if not res.success:
+            continue
+        if instrumental:
+            best = res
+            break
+        score, why = score_lyrics(res.lyrics, idea, language)
+        print(f"[studio] lyric draft {attempt + 1}: score {score:.2f} ({why})")
+        if score > best_score:
+            best, best_score = res, score
+        if score >= 0.75:
+            break
+        temperature = max(0.55, temperature - 0.1)
+    res = best or res
+    if not res or not res.success:
+        raise RuntimeError((res and res.error) or "writing failed")
+    lyrics = "" if instrumental else tidy_lyrics(res.lyrics)
+    if lyrics:
+        lyrics = structure.arrange(lyrics, form, length, phrase)
+    return {
+        "lyrics": lyrics,
+        "style": build_style(genre, voice, mood, bass_level=bass_level, phrase=phrase),
+        "title": guess_title(idea, lyrics),
+        "key": res.keyscale or "",
+    }
+
+
+# ------------------------------------------------------------------ job queue
+
+JOBS: dict[str, dict] = {}
+JOB_QUEUE: "queue.Queue[str]" = queue.Queue()
+
+
+def _estimate_seconds(duration: float) -> float:
+    # Measured on this PC; tuned_settings.json can refine it.
+    per_min = eb.SETTINGS.get("seconds_per_minute", 6.0)
+    base = eb.SETTINGS.get("overhead_seconds", 12.0)
+    return base + per_min * duration / 60.0
+
+
+def _run_job(job_id: str) -> None:
+    job = JOBS[job_id]
+    req = job["request"]
+    job.update(state="working", started=time.time(), progress=0.02, stage="Getting ready…")
+    try:
+        genre = GENRES.get(req["genre"], GENRES["house"])
+        voice = VOICES.get(req["voice"], VOICES["female"])
+        mood = MOODS.get(req.get("mood") or "")
+        length = LENGTHS.get(req.get("length") or "normal", LENGTHS["normal"])
+        instrumental = voice["id"] == "none"
+        language = req.get("language") or "en"
+        creativity = float(req.get("creativity", 0.5))
+
+        lyrics = req.get("lyrics")
+        style = req.get("style")
+        title = req.get("title")
+        if lyrics is None or style is None:
+            job.update(stage="Writing your lyrics…", progress=0.05)
+            written = write_song_text(req.get("idea", ""), genre, voice, mood, language, creativity,
+                                      length["id"], req.get("bass") or "normal", req.get("phrase"))
+            lyrics = lyrics if lyrics is not None else written["lyrics"]
+            style = style or written["style"]
+            title = title or written["title"]
+        title = title or guess_title(req.get("idea", ""), lyrics or "")
+        if not instrumental and not (lyrics or "").strip():
+            instrumental = True
+
+        seed = int(req.get("seed", -1))
+        if seed < 0:
+            seed = random.randint(0, 2**31 - 1)
+
+        def progress(value=None, desc=None, **_):
+            try:
+                v = float(value) if value is not None else job["progress"]
+            except Exception:
+                v = job["progress"]
+            v = max(job["progress"], min(0.98, 0.1 + 0.88 * v))
+            stage = job["stage"]
+            d = (desc or "").lower()
+            if "phase 1" in d or "metadata" in d:
+                stage = "Planning the arrangement…"
+            elif "phase 2" in d or "audio code" in d:
+                stage = "Composing the melody…"
+            elif "decod" in d:
+                stage = "Mixing and mastering…"
+            elif "prepar" in d or "diffus" in d or "generat" in d:
+                stage = "Recording the music…"
+            job.update(progress=v, stage=stage)
+
+        # snap the length to whole phrases so sections land on the DJ grid
+        bpm = float(req.get("bpm") or genre.get("bpm") or 120)
+        phrase_sec = int(req.get("phrase") or genre.get("phrase", 32)) * 60.0 / bpm
+
+        def snap(sec: float) -> float:
+            return round(max(1, round(sec / phrase_sec)) * phrase_sec, 2)
+
+        duration = min(snap(float(length["seconds"])), 600.0)
+        # automatic lighter retries if the card runs out of room
+        attempts = [duration] + [snap(d) for d in (270.0, 180.0, 120.0) if d < duration][:2]
+        result, last_err = None, None
+        for attempt_dur in attempts:
+            try:
+                job.update(stage="Recording the music…", eta=_estimate_seconds(attempt_dur))
+                task_type, src = "text2music", None
+                if req.get("remix_file"):
+                    task_type, src = "cover", str(UPLOADS / Path(req["remix_file"]).name)
+                result = engine.make_music(
+                    caption=style, lyrics=lyrics or "", instrumental=instrumental,
+                    duration=attempt_dur, bpm=req.get("bpm") or genre.get("bpm"),
+                    keyscale=req.get("key") or "", language=language, seed=seed,
+                    save_dir=str(WORK), creativity=creativity, progress=progress,
+                    task_type=task_type, src_audio=src,
+                    cover_strength=float(req.get("remix_strength", 0.6)),
+                )
+                if result.success and result.audios:
+                    break
+                last_err = result.error or result.status_message
+            except Exception as e:  # noqa: BLE001
+                last_err = e
+                engine.free_memory()
+                if "memory" not in str(e).lower():
+                    break
+        if not result or not result.success or not result.audios:
+            raise RuntimeError(str(last_err))
+
+        job.update(stage="Saving your song…", progress=0.99)
+        song = _save_song(result.audios[0]["path"], title=title, genre=genre, voice=voice, mood=mood,
+                          length=length, idea=req.get("idea", ""), style=style, lyrics=lyrics or "",
+                          seed=seed, request=req, bass_level=req.get("bass") or "normal")
+        job.update(state="done", progress=1.0, stage="Done!", song=song,
+                   took=round(time.time() - job["started"], 1))
+        _learn_speed(float(length["seconds"]), time.time() - job["started"])
+    except Exception as e:  # noqa: BLE001
+        traceback.print_exc()
+        job.update(state="error", error=friendly_error(e))
+    finally:
+        engine.free_memory()
+
+
+def _learn_speed(duration: float, took: float) -> None:
+    # Keep the progress-bar estimate honest for this PC.
+    try:
+        spm = max(1.0, (took - eb.SETTINGS.get("overhead_seconds", 15.0)) / (duration / 60.0))
+        old = eb.SETTINGS.get("seconds_per_minute", spm)
+        eb.SETTINGS["seconds_per_minute"] = round(0.7 * old + 0.3 * spm, 2)
+        eb.save_tuned({"seconds_per_minute": eb.SETTINGS["seconds_per_minute"]})
+    except Exception:
+        pass
+
+
+def _worker() -> None:
+    while True:
+        job_id = JOB_QUEUE.get()
+        if JOBS.get(job_id, {}).get("state") == "cancelled":
+            continue
+        while not engine.ready and engine.state != "error":
+            JOBS[job_id]["stage"] = "Warming up the studio…"
+            time.sleep(1)
+        _run_job(job_id)
+
+
+# ------------------------------------------------------------------ library
+
+def _song_dir(song_id: str) -> Path:
+    p = (SONGS / song_id).resolve()
+    if SONGS.resolve() not in p.parents or not p.is_dir():
+        raise HTTPException(404, "Song not found")
+    return p
+
+
+def _save_song(wav_path: str | None, *, title, genre, voice, mood, length, idea, style, lyrics, seed,
+               request, bass_level: str = "normal", audio=None) -> dict:
+    """Save a finished song. Either moves the engine's file (wav_path) or writes `audio` (data, sr)."""
+    import soundfile as sf
+    stamp = datetime.now().strftime("%Y-%m-%d %H%M%S")
+    song_id = f"{stamp} - {slug(title)}"
+    folder = SONGS / song_id
+    n = 2
+    while folder.exists():
+        folder = SONGS / f"{song_id} ({n})"
+        n += 1
+    song_id = folder.name
+    folder.mkdir(parents=True)
+    wav = folder / f"{slug(title)}.wav"
+    if audio is None:
+        data, sr = sf.read(wav_path, always_2d=True)
+        Path(wav_path).unlink(missing_ok=True)
+    else:
+        data, sr = audio
+    try:  # keep the untouched recording so re-mastering always starts fresh
+        sf.write(str(folder / "_original.flac"), data, sr, subtype="PCM_24")
+    except Exception:
+        traceback.print_exc()
+    settings = master.auto_settings(genre, bass_level, data, sr)
+    wav_name, mp3_name, peaks, report, seconds = _render(folder, slug(title), data, sr, settings)
+    meta = {
+        "id": song_id, "title": title, "genre": genre["name"], "genre_id": genre["id"],
+        "voice": voice["name"], "voice_id": voice["id"], "mood": mood["name"] if mood else "",
+        "mood_id": mood["id"] if mood else "", "length_id": length["id"],
+        "idea": idea, "style": style, "lyrics": lyrics, "seed": seed,
+        "seconds": seconds, "created": datetime.now().isoformat(timespec="seconds"),
+        "favourite": False, "wav": wav_name, "mp3": mp3_name,
+        "colors": genre.get("colors"), "icon": genre.get("icon"), "peaks": peaks, "bass": bass_level,
+        "mastered": True, "master": report.get("settings", settings), "master_mode": "auto",
+        "lufs": report.get("lufs_after"), "lufs_original": report.get("lufs_before"),
+        "request": {k: v for k, v in request.items() if k not in ("remix_file",)},
+    }
+    (folder / "song.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    if lyrics:
+        (folder / "lyrics.txt").write_text(f"{title}\n\n{lyrics}\n", encoding="utf-8")
+    return meta
+
+
+def _render(folder: Path, base: str, data, sr: int, settings: dict):
+    """Master the raw recording with `settings` and write the WAV + MP3 the user downloads."""
+    import soundfile as sf
+    report = {}
+    try:
+        data, report = master.master(data, sr, settings)
+        print(f"[studio] mastered '{base}': { {k: v for k, v in report.items() if k != 'settings'} }")
+    except Exception:  # never lose a song because of mastering
+        traceback.print_exc()
+    wav = folder / f"{base}.wav"
+    sf.write(str(wav), data, sr, subtype="PCM_24")
+    mp3 = folder / f"{base}.mp3"
+    try:
+        sf.write(str(mp3), data, sr, format="MP3", bitrate_mode="CONSTANT", compression_level=0.1)
+    except Exception:
+        try:
+            sf.write(str(mp3), data, sr, format="MP3")
+        except Exception:
+            mp3 = None
+    return wav.name, (mp3.name if mp3 else None), _peaks(data), report, round(len(data) / sr, 1)
+
+
+def _original_audio(folder: Path, meta: dict):
+    """The untouched recording (older songs: their current WAV becomes the starting point)."""
+    import soundfile as sf
+    src = folder / "_original.flac"
+    if not src.exists():
+        data, sr = sf.read(str(folder / meta["wav"]), always_2d=True)
+        sf.write(str(src), data, sr, subtype="PCM_24")
+        return data, sr
+    return sf.read(str(src), always_2d=True)
+
+
+def _peaks(data, n: int = 160) -> list[float]:
+    import numpy as np
+    mono = np.abs(data).mean(axis=1)
+    if len(mono) == 0:
+        return [0.0] * n
+    chunks = np.array_split(mono, n)
+    vals = np.array([float(c.max()) if len(c) else 0.0 for c in chunks])
+    top = vals.max() or 1.0
+    return [round(float(v / top), 3) for v in vals]
+
+
+def _load_meta(folder: Path) -> dict | None:
+    f = folder / "song.json"
+    if not f.exists():
+        return None
+    try:
+        return json.loads(f.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+# ------------------------------------------------------------------ API
+
+
+class WriteReq(BaseModel):
+    idea: str
+    genre: str
+    voice: str = "female"
+    mood: str | None = None
+    language: str = "en"
+    creativity: float = 0.5
+    length: str = "normal"
+    bass: str = "more"
+    phrase: int | None = None
+
+
+class MakeReq(BaseModel):
+    idea: str = ""
+    genre: str = "house"
+    voice: str = "female"
+    mood: str | None = None
+    length: str = "normal"
+    language: str = "en"
+    creativity: float = 0.5
+    lyrics: str | None = None
+    style: str | None = None
+    title: str | None = None
+    seed: int = -1
+    bpm: int | None = None
+    key: str | None = None
+    remix_file: str | None = None
+    remix_strength: float = 0.6
+    bass: str = "more"
+    phrase: int | None = None
+
+
+@app.get("/api/status")
+def status():
+    waiting = sum(1 for j in JOBS.values() if j["state"] == "waiting")
+    return {"state": engine.state, "message": engine.message, "ready": engine.ready,
+            "gpu": engine.gpu_name, "waiting": waiting, "mode": eb.MODE,
+            "version": updates.current_version(), "update": updates.state.get("available", False)}
+
+
+@app.get("/api/update")
+def update_info(request: Request):
+    s = dict(updates.state)
+    s["current"] = updates.current_version()
+    s["can_install"] = _is_this_pc(request) and bool(s.get("installer"))
+    return s
+
+
+@app.post("/api/update/check")
+def update_check():
+    return updates.check()
+
+
+@app.post("/api/update/install")
+def update_install(request: Request):
+    if not _is_this_pc(request):
+        raise HTTPException(403, "Updates can only be installed on the PC itself.")
+    if any(j["state"] in ("waiting", "working") for j in JOBS.values()):
+        raise HTTPException(409, "Wait for the song that's being made to finish, then update.")
+    try:
+        updates.install(lambda: os._exit(0))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(500, f"The update couldn't be downloaded: {e}")
+    return {"ok": True}
+
+
+@app.get("/api/presets")
+def presets():
+    return PRESETS
+
+
+@app.post("/api/write")
+def write(req: WriteReq):
+    if not engine.ready:
+        raise HTTPException(503, "The studio is still warming up — one moment.")
+    genre = GENRES.get(req.genre)
+    voice = VOICES.get(req.voice)
+    if not genre or not voice:
+        raise HTTPException(400, "Please pick a style and a voice.")
+    if not req.idea.strip():
+        raise HTTPException(400, "Tell me what your song is about first.")
+    try:
+        return write_song_text(req.idea, genre, voice, MOODS.get(req.mood or ""), req.language,
+                               req.creativity, req.length, req.bass, req.phrase)
+    except Exception as e:  # noqa: BLE001
+        traceback.print_exc()
+        raise HTTPException(500, friendly_error(e))
+
+
+@app.post("/api/make")
+def make(req: MakeReq):
+    if req.genre not in GENRES or req.voice not in VOICES:
+        raise HTTPException(400, "Please pick a style and a voice.")
+    if not req.idea.strip() and req.lyrics is None and not req.remix_file:
+        raise HTTPException(400, "Tell me what your song is about first.")
+    job_id = uuid.uuid4().hex[:12]
+    ahead = sum(1 for j in JOBS.values() if j["state"] in ("waiting", "working"))
+    JOBS[job_id] = {"id": job_id, "state": "waiting", "progress": 0.0,
+                    "stage": "Waiting for the song before to finish…" if ahead else "Getting ready…",
+                    "request": req.model_dump(), "created": time.time(),
+                    "eta": _estimate_seconds(LENGTHS.get(req.length, LENGTHS["normal"])["seconds"])}
+    JOB_QUEUE.put(job_id)
+    return {"job": job_id, "ahead": ahead}
+
+
+@app.get("/api/job/{job_id}")
+def job(job_id: str):
+    j = JOBS.get(job_id)
+    if not j:
+        raise HTTPException(404, "Unknown job")
+    out = {k: v for k, v in j.items() if k != "request"}
+    if j["state"] == "working":
+        out["elapsed"] = round(time.time() - j["started"], 1)
+    return out
+
+
+@app.post("/api/job/{job_id}/cancel")
+def cancel(job_id: str):
+    j = JOBS.get(job_id)
+    if j and j["state"] == "waiting":
+        j["state"] = "cancelled"
+    return {"ok": True}
+
+
+@app.get("/api/songs")
+def songs():
+    items = []
+    for folder in SONGS.iterdir():
+        if folder.is_dir():
+            m = _load_meta(folder)
+            if m:
+                items.append(m)
+    items.sort(key=lambda m: m.get("created", ""), reverse=True)
+    return items
+
+
+@app.post("/api/songs/{song_id}/favourite")
+def favourite(song_id: str):
+    folder = _song_dir(song_id)
+    m = _load_meta(folder)
+    m["favourite"] = not m.get("favourite")
+    (folder / "song.json").write_text(json.dumps(m, indent=2), encoding="utf-8")
+    return m
+
+
+@app.post("/api/songs/{song_id}/rename")
+def rename(song_id: str, body: dict):
+    folder = _song_dir(song_id)
+    m = _load_meta(folder)
+    m["title"] = (body.get("title") or m["title"]).strip()[:80]
+    (folder / "song.json").write_text(json.dumps(m, indent=2), encoding="utf-8")
+    return m
+
+
+@app.post("/api/songs/{song_id}/bass")
+def bass_boost_song(song_id: str, body: dict):
+    """Make a bass-boosted copy of an existing song (the original is kept)."""
+    import soundfile as sf
+    level = body.get("level", "more")
+    if level not in ("normal", "more", "heavy"):
+        raise HTTPException(400, "Pick Natural, More bass or Heavy bass.")
+    folder = _song_dir(song_id)
+    m = _load_meta(folder)
+    src = folder / "_original.flac"
+    data, sr = sf.read(str(src if src.exists() else folder / m["wav"]), always_2d=True)
+    genre = GENRES.get(m.get("genre_id"), {"name": m.get("genre", ""), "id": m.get("genre_id", ""),
+                                            "colors": m.get("colors"), "icon": m.get("icon")})
+    voice = VOICES.get(m.get("voice_id"), {"name": m.get("voice", ""), "id": m.get("voice_id", "")})
+    mood = MOODS.get(m.get("mood_id") or "")
+    length = LENGTHS.get(m.get("length_id") or "normal", LENGTHS["normal"])
+    suffix = {"normal": " (Remastered)", "more": " (Bass Boost)", "heavy": " (Heavy Bass)"}[level]
+    base_title = re.sub(r" \((Bass Boost|Heavy Bass|Remastered)\)$", "", m["title"])
+    return _save_song(None, title=base_title + suffix, genre=genre, voice=voice, mood=mood,
+                      length=length, idea=m.get("idea", ""), style=m.get("style", ""),
+                      lyrics=m.get("lyrics", ""), seed=m.get("seed", -1),
+                      request={**m.get("request", {}), "bass": level}, bass_level=level,
+                      audio=(data, sr))
+
+
+def _genre_for(m: dict) -> dict:
+    return GENRES.get(m.get("genre_id"), {"name": m.get("genre", ""), "id": m.get("genre_id", ""),
+                                          "colors": m.get("colors"), "icon": m.get("icon")})
+
+
+@app.get("/api/songs/{song_id}/master")
+def get_master(song_id: str):
+    """Current master settings, the studio's recommendation, and the original's loudness."""
+    folder = _song_dir(song_id)
+    m = _load_meta(folder)
+    data, sr = _original_audio(folder, m)
+    auto = master.auto_settings(_genre_for(m), m.get("bass", "normal"), data, sr)
+    lufs_orig = m.get("lufs_original")
+    if lufs_orig is None:
+        lufs_orig = round(master.loudness(data, sr), 1)
+    return {"settings": master.clean_settings(m.get("master") or auto), "auto": auto,
+            "mode": m.get("master_mode", "auto" if m.get("mastered") else "none"),
+            "lufs_original": lufs_orig, "limits": master.LIMITS}
+
+
+@app.post("/api/songs/{song_id}/master")
+def save_master(song_id: str, body: dict):
+    """Re-master the song from its original recording with the user's settings and save it."""
+    folder = _song_dir(song_id)
+    m = _load_meta(folder)
+    data, sr = _original_audio(folder, m)
+    if body.get("reset"):
+        settings, mode = master.auto_settings(_genre_for(m), m.get("bass", "normal"), data, sr), "auto"
+    else:
+        settings, mode = master.clean_settings(body.get("settings")), "custom"
+    base = Path(m["wav"]).stem
+    with _master_lock:
+        wav_name, mp3_name, peaks, report, seconds = _render(folder, base, data, sr, settings)
+    m.update(wav=wav_name, mp3=mp3_name, peaks=peaks, mastered=True, master=report.get("settings", settings),
+             master_mode=mode, lufs=report.get("lufs_after"), lufs_original=report.get("lufs_before"),
+             updated=datetime.now().isoformat(timespec="seconds"))
+    (folder / "song.json").write_text(json.dumps(m, indent=2), encoding="utf-8")
+    return m
+
+
+_master_lock = threading.Lock()
+_stem_jobs: dict[str, dict] = {}
+
+
+def _stems_dir(folder: Path) -> Path:
+    return folder / "Stems"
+
+
+@app.get("/api/songs/{song_id}/stems")
+def stems_status(song_id: str):
+    folder = _song_dir(song_id)
+    m = _load_meta(folder)
+    job = _stem_jobs.get(song_id)
+    if job and job["state"] in ("waiting", "working"):
+        return job
+    if m.get("stems") and all((_stems_dir(folder) / f["file"]).exists() for f in m["stems"]):
+        return {"state": "done", "files": m["stems"]}
+    return job or {"state": "none"}
+
+
+@app.post("/api/songs/{song_id}/stems")
+def stems_start(song_id: str):
+    """Split the song into Vocals / Drums / Bass / Music WAVs (runs in the background)."""
+    folder = _song_dir(song_id)
+    m = _load_meta(folder)
+    cur = stems_status(song_id)
+    if cur["state"] in ("waiting", "working", "done"):
+        return cur
+    job = _stem_jobs[song_id] = {"state": "waiting", "progress": 0.0}
+
+    def run():
+        try:
+            import stems
+            data, sr = _original_audio(folder, m)
+            with engine.lock:  # share the graphics card politely with song making
+                job["state"] = "working"
+                files = stems.separate(data, sr, _stems_dir(folder), Path(m["wav"]).stem,
+                                       progress=lambda p: job.update(progress=p))
+            meta = _load_meta(folder)
+            meta["stems"] = files
+            (folder / "song.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+            job.update(state="done", files=files, progress=1.0)
+            print(f"[studio] stems ready for '{m['title']}'")
+        except Exception as e:
+            traceback.print_exc()
+            job.update(state="error", error=friendly_error(e))
+
+    threading.Thread(target=run, daemon=True).start()
+    return job
+
+
+@app.get("/api/songs/{song_id}/stems/{stem}")
+def stem_file(song_id: str, stem: str, download: int = 0):
+    folder = _song_dir(song_id)
+    m = _load_meta(folder)
+    if stem == "zip":
+        import zipfile
+        z = _stems_dir(folder) / f"{Path(m['wav']).stem} - Stems.zip"
+        if not z.exists():
+            with zipfile.ZipFile(z, "w", zipfile.ZIP_STORED) as zf:
+                for f in m.get("stems", []):
+                    zf.write(_stems_dir(folder) / f["file"], f["file"])
+        return FileResponse(z, media_type="application/zip", filename=f"{m['title']} - Stems.zip")
+    f = next((f for f in m.get("stems", []) if f["stem"] == stem), None)
+    if not f or not (_stems_dir(folder) / f["file"]).exists():
+        raise HTTPException(404, "Stem not made yet")
+    path = _stems_dir(folder) / f["file"]
+    if download:
+        return FileResponse(path, media_type="audio/wav", filename=f'{m["title"]} - {f["name"]}.wav')
+    return FileResponse(path, media_type="audio/wav")
+
+
+@app.delete("/api/songs/{song_id}")
+def delete(song_id: str):
+    folder = _song_dir(song_id)
+    # Move to a recycle folder rather than deleting outright.
+    bin_dir = ROOT / "My Songs" / ".deleted"
+    bin_dir.mkdir(exist_ok=True)
+    shutil.move(str(folder), str(bin_dir / folder.name))
+    return {"ok": True}
+
+
+@app.get("/api/songs/{song_id}/file/{kind}")
+def song_file(song_id: str, kind: str, download: int = 0):
+    folder = _song_dir(song_id)
+    m = _load_meta(folder)
+    if kind == "original":  # small preview copy of the untouched recording, for the mastering editor
+        prev = folder / "_original_preview.mp3"
+        if not prev.exists():
+            import soundfile as sf
+            data, sr = _original_audio(folder, m)
+            sf.write(str(prev), data, sr, format="MP3")
+        return FileResponse(prev, media_type="audio/mpeg")
+    name = m.get("mp3") if kind == "mp3" else m.get("wav")
+    if not name:
+        name = m.get("wav")
+    path = folder / name
+    if not path.exists():
+        raise HTTPException(404, "File missing")
+    media = "audio/mpeg" if path.suffix == ".mp3" else "audio/wav"
+    if download:
+        return FileResponse(path, media_type=media, filename=f'{m["title"]}{path.suffix}')
+    return FileResponse(path, media_type=media)
+
+
+@app.post("/api/upload")
+async def upload(file: UploadFile = File(...)):
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in (".mp3", ".wav", ".flac", ".ogg", ".m4a"):
+        raise HTTPException(400, "Please choose an MP3, WAV or FLAC file.")
+    name = f"{uuid.uuid4().hex[:10]}{ext}"
+    with open(UPLOADS / name, "wb") as f:
+        shutil.copyfileobj(file.file, f)
+    return {"file": name, "name": file.filename}
+
+
+def _is_this_pc(request: Request) -> bool:
+    host = request.client.host if request.client else ""
+    return host in ("127.0.0.1", "::1", "localhost") or host in _local_addresses()
+
+
+def _local_addresses() -> set[str]:
+    import socket
+    addrs = set()
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            addrs.add(info[4][0])
+    except Exception:
+        pass
+    return addrs
+
+
+def _lan_address() -> str | None:
+    """The PC's address on the home network (no data is sent anywhere)."""
+    import socket
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.168.1.1", 1))  # UDP 'connect' only picks a route; nothing is transmitted
+            ip = s.getsockname()[0]
+        if not ip.startswith("127."):
+            return ip
+    except Exception:
+        pass
+    for ip in _local_addresses():
+        if ip.startswith(("192.168.", "10.", "172.")):
+            return ip
+    return None
+
+
+@app.get("/api/network")
+def network(request: Request):
+    ip = _lan_address()
+    url = f"http://{ip}:{PORT}" if ip else None
+    qr = None
+    if url:
+        try:
+            import io
+            import qrcode
+            import qrcode.image.svg
+            buf = io.BytesIO()
+            qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage, border=1).save(buf)
+            qr = buf.getvalue().decode("utf-8")
+        except Exception:
+            qr = None
+    return {"url": url, "qr": qr, "this_pc": _is_this_pc(request), "shared": LAN_MODE}
+
+
+@app.post("/api/open-folder")
+def open_folder(request: Request):
+    import os
+    if not _is_this_pc(request):
+        raise HTTPException(403, "The songs folder can only be opened on the PC itself.")
+    os.startfile(str(SONGS))  # noqa: S606 — opens the user's own songs folder
+    return {"ok": True}
+
+
+_last_ping = {"t": time.time()}
+
+
+@app.post("/api/ping")
+def ping():
+    _last_ping["t"] = time.time()
+    return {"ok": True}
+
+
+@app.post("/api/quit")
+def quit_app(request: Request):
+    if not _is_this_pc(request):
+        raise HTTPException(403, "The studio can only be closed on the PC itself.")
+    threading.Timer(0.5, lambda: __import__("os")._exit(0)).start()
+    return {"ok": True}
+
+
+app.mount("/", StaticFiles(directory=str(STUDIO / "web"), html=True), name="web")
+
+
+def _load_engine():
+    try:
+        engine.load()
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()
+
+
+def _idle_watchdog():
+    """Shut down when the browser tab has been closed for a while."""
+    import os
+    while True:
+        time.sleep(15)
+        busy = any(j["state"] in ("waiting", "working") for j in JOBS.values())
+        if not busy and time.time() - _last_ping["t"] > 90:
+            print("Studio window closed — shutting down.")
+            os._exit(0)
+
+
+def main():
+    updates.start_background_checks()
+    for stream in (sys.stdout, sys.stderr):  # write the log line by line (useful when troubleshooting)
+        try:
+            stream.reconfigure(line_buffering=True)
+        except Exception:
+            pass
+    threading.Thread(target=_load_engine, daemon=True).start()
+    threading.Thread(target=_worker, daemon=True).start()
+    if "--no-browser" not in sys.argv:
+        threading.Timer(1.5, lambda: webbrowser.open(f"http://127.0.0.1:{PORT}")).start()
+    if "--stay-on" not in sys.argv:
+        _last_ping["t"] = time.time() + 120  # give the browser time to open/reconnect
+        threading.Thread(target=_idle_watchdog, daemon=True).start()
+    # Listen on the home network too, so phones/tablets/laptops can use the studio.
+    uvicorn.run(app, host="0.0.0.0" if LAN_MODE else "127.0.0.1", port=PORT, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,16 @@
+# Changelog
+
+## 1.0.0
+
+The first installable release.
+
+- **Installer for Windows 11.** Choose AMD Radeon or NVIDIA GeForce RTX. Your card is detected and pre-selected for you.
+- **AMD Mode and NVIDIA Mode.** The studio shows which one it's using next to its title.
+- **One-time tune-up.** At install, the studio works out the best setup your graphics card can handle and remembers it.
+- **30 club and commercial styles.** House, Afro House, Tech House, Melodic Techno, Trance, Drum & Bass, Amapiano, Pop, R&B and more.
+- **DJ-friendly song structures.** Choose how often sections change: every 16, 32 or 64 beats.
+- **Four lengths.** Short, Radio edit, Long and a 6-minute Extended mix.
+- **Master it.** Shape the final sound with a live preview, then save it as your master.
+- **Stems.** Download separate WAVs for vocals, drums, bass and music.
+- **Phone and tablet access** on your home network.
+- **Update notices.** The studio tells you when a new version is out and updates itself in one click.

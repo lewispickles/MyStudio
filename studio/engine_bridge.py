@@ -1,0 +1,261 @@
+"""Thin wrapper around ACE-Step 1.5 for AMD Radeon (ROCm) and NVIDIA GeForce RTX (CUDA) on Windows.
+
+Everything technical lives here so the rest of the studio can speak plain English.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+ENGINE = ROOT / "engine"
+RUNTIME = ROOT / "runtime"
+PROFILES = ROOT / "studio" / "profiles"
+GPU_FILE = RUNTIME / "gpu.json"                 # written by the installer: which kind of card
+TUNED_FILE = RUNTIME / "tuned_settings.json"    # written once by the self-tune, kept forever
+
+
+def detect_mode() -> str:
+    """'amd' or 'nvidia' — from the installer's record, else from the installed PyTorch build
+    (checked without importing torch, so the right environment can be set up first)."""
+    try:
+        mode = json.loads(GPU_FILE.read_text(encoding="utf-8-sig")).get("mode")
+        if mode in ("amd", "nvidia"):
+            return mode
+    except Exception:
+        pass
+    import importlib.util
+    return "amd" if importlib.util.find_spec("_rocm_sdk_core") else "nvidia"
+
+
+MODE = detect_mode()
+
+# ---- Environment: keep every cache inside the studio folder ---------------------------
+_ENV_DEFAULTS = {
+    "ROCM_SDK_TARGET_FAMILY": "custom",        # skip a startup probe that chokes on spaces in the path
+    "HF_HOME": str(RUNTIME / "hf-cache"),
+    "TORCH_HOME": str(RUNTIME / "torch-cache"),
+    "TRITON_CACHE_DIR": str(RUNTIME / "triton-cache"),
+    "MIOPEN_USER_DB_PATH": str(RUNTIME / "miopen-cache"),
+    "MIOPEN_CUSTOM_CACHE_DIR": str(RUNTIME / "miopen-cache"),
+    "MIOPEN_FIND_MODE": "FAST",
+    "TORCH_COMPILE_BACKEND": "eager",
+    "TOKENIZERS_PARALLELISM": "false",
+    "ACESTEP_LM_BACKEND": "pt",
+    "PYTORCH_HIP_ALLOC_CONF": "expandable_segments:True",
+}
+
+
+def _load_settings() -> dict:
+    defaults = {
+        "dit_model": "acestep-v15-turbo",
+        "lm_model": "acestep-5Hz-lm-1.7B",
+        "dtype": "bfloat16",
+        "offload_to_cpu": False,
+        "offload_dit_to_cpu": False,
+        "inference_steps": 8,
+        "shift": 3.0,
+    }
+    # 1. the profile for this kind of card, 2. what the one-time self-tune found for this exact card
+    for f in (PROFILES / f"{MODE}.json", TUNED_FILE):
+        if f.exists():
+            try:
+                defaults.update({k: v for k, v in json.loads(f.read_text(encoding="utf-8-sig")).items()
+                                 if not k.startswith("_")})
+            except Exception:
+                pass
+    return defaults
+
+
+def save_tuned(values: dict) -> None:
+    """Remember learned values (e.g. speed) alongside the self-tune result."""
+    try:
+        cur = json.loads(TUNED_FILE.read_text(encoding="utf-8")) if TUNED_FILE.exists() else {}
+        cur.update(values)
+        RUNTIME.mkdir(exist_ok=True)
+        TUNED_FILE.write_text(json.dumps(cur, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+
+SETTINGS = _load_settings()
+for _k, _v in _ENV_DEFAULTS.items():
+    if MODE == "amd" or not _k.startswith(("ROCM", "MIOPEN", "PYTORCH_HIP")):
+        os.environ.setdefault(_k, _v)
+if MODE == "amd":
+    os.environ.setdefault("ACESTEP_ROCM_DTYPE", SETTINGS["dtype"])
+
+if str(ENGINE) not in sys.path:
+    sys.path.insert(0, str(ENGINE))
+
+
+def _patch_torch_distributed() -> None:
+    """AMD's Windows PyTorch ships without multi-GPU support (torch.distributed).
+
+    A helper library imports `torch.distributed.nn` at load time even though it only
+    uses it when several GPUs train together. Provide a harmless stand-in so the
+    single-GPU music engine loads normally.
+    """
+    import types
+    import torch
+    import torch.distributed as dist
+
+    if dist.is_available():
+        return
+    try:
+        import torch.distributed.nn  # noqa: F401
+        return
+    except Exception:
+        pass
+    stub = types.ModuleType("torch.distributed.nn")
+    stub.all_reduce = lambda t, *a, **k: t
+    stub.functional = stub
+    sys.modules["torch.distributed.nn"] = stub
+    sys.modules["torch.distributed.nn.functional"] = stub
+    dist.nn = stub
+    for name, value in (("is_initialized", lambda: False), ("get_world_size", lambda *a, **k: 1),
+                        ("get_rank", lambda *a, **k: 0)):
+        if not hasattr(dist, name):
+            setattr(dist, name, value)
+
+
+_patch_torch_distributed()
+
+
+class Engine:
+    """Loads the models once and runs one job at a time."""
+
+    def __init__(self, settings: dict | None = None):
+        self.settings = dict(settings or SETTINGS)
+        self.dit = None
+        self.llm = None
+        self.ready = False
+        self.state = "starting"      # starting | loading | ready | error
+        self.message = "Warming up the studio…"
+        self.gpu_name = ""
+        self.lock = threading.Lock()
+
+    # ------------------------------------------------------------------ loading
+    def load(self) -> None:
+        import torch
+        from acestep.handler import AceStepHandler
+        from acestep.llm_inference import LLMHandler
+
+        self.state = "loading"
+        if not torch.cuda.is_available():
+            self.state = "error"
+            self.message = ("Your graphics card couldn't be reached. Try restarting the PC, "
+                            "then run fix-it.bat if it still happens.")
+            raise RuntimeError("GPU not available")
+        self.gpu_name = torch.cuda.get_device_name(0)
+
+        self.message = "Loading the music engine…"
+        os.chdir(ENGINE)  # the engine resolves ./checkpoints relative to its project root
+        self.dit = AceStepHandler()
+        msg, ok = self.dit.initialize_service(
+            project_root=str(ENGINE),
+            config_path=self.settings["dit_model"],
+            device="cuda",
+            offload_to_cpu=self.settings["offload_to_cpu"],
+            offload_dit_to_cpu=self.settings["offload_dit_to_cpu"],
+        )
+        fallback = self.settings.get("fallback_dit_model")
+        if not ok and fallback and fallback != self.settings["dit_model"]:
+            # Best-quality model unavailable — use the standard one instead.
+            print(f"[studio] main model failed ({msg}); falling back to {fallback}")
+            self.settings.update(dit_model=fallback)
+            self.free_memory()
+            self.dit = AceStepHandler()
+            msg, ok = self.dit.initialize_service(
+                project_root=str(ENGINE), config_path=fallback, device="cuda",
+                offload_to_cpu=self.settings["offload_to_cpu"],
+                offload_dit_to_cpu=self.settings["offload_dit_to_cpu"],
+            )
+        if not ok:
+            self.state = "error"
+            self.message = "The music engine didn't load. Run fix-it.bat to repair it."
+            raise RuntimeError(msg)
+
+        self.message = "Loading the songwriter…"
+        self.llm = LLMHandler()
+        msg, ok = self.llm.initialize(
+            checkpoint_dir=str(ENGINE / "checkpoints"),
+            lm_model_path=self.settings["lm_model"],
+            backend="pt",
+            device="cuda",
+            offload_to_cpu=self.settings["offload_to_cpu"],
+        )
+        if not ok:
+            self.state = "error"
+            self.message = "The songwriter didn't load. Run fix-it.bat to repair it."
+            raise RuntimeError(msg)
+
+        self.ready = True
+        self.state = "ready"
+        self.message = "Ready"
+
+    # ------------------------------------------------------------------ writing
+    def write_song(self, query: str, instrumental: bool, language: str = "en",
+                   temperature: float = 0.85):
+        from acestep.inference import create_sample
+        with self.lock:
+            return create_sample(self.llm, query=query, instrumental=instrumental,
+                                 vocal_language=None if instrumental else language,
+                                 temperature=temperature)
+
+    # ------------------------------------------------------------------ music
+    def make_music(self, *, caption: str, lyrics: str, instrumental: bool, duration: float,
+                   bpm: int | None, keyscale: str, language: str, seed: int, save_dir: str,
+                   creativity: float = 0.5, progress=None, audio_format: str = "wav",
+                   task_type: str = "text2music", src_audio: str | None = None,
+                   cover_strength: float = 1.0):
+        from acestep.inference import GenerationParams, GenerationConfig, generate_music
+
+        params = GenerationParams(
+            task_type=task_type,
+            caption=caption[:512],
+            lyrics="[Instrumental]" if instrumental else lyrics[:4096],
+            instrumental=instrumental,
+            vocal_language="unknown" if instrumental else language,
+            bpm=bpm,
+            keyscale=keyscale or "",
+            duration=float(duration),
+            inference_steps=int(self.settings["inference_steps"]),
+            shift=float(self.settings["shift"]),
+            seed=int(seed),
+            thinking=True,
+            lm_temperature=0.7 + 0.4 * creativity,       # 0.7 (faithful) … 1.1 (adventurous)
+            use_cot_caption=False,                         # keep our expertly written style text
+            use_cot_language=False,
+            src_audio=src_audio,
+            audio_cover_strength=cover_strength,
+            fade_out_duration=1.5,
+            # Detail-sharpening (DCW) values the ACE-Step authors found best when the
+            # songwriter model guides the music (docs/en/DCW.md).
+            dcw_enabled=True,
+            dcw_mode="double",
+            dcw_scaler=float(self.settings.get("dcw_scaler", 0.02)),
+            dcw_high_scaler=float(self.settings.get("dcw_high_scaler", 0.06)),
+            enable_normalization=False,  # the studio's own mastering handles levels
+        )
+        config = GenerationConfig(
+            batch_size=1,
+            use_random_seed=seed < 0,
+            seeds=None if seed < 0 else [int(seed)],
+            audio_format=audio_format,
+        )
+        with self.lock:
+            return generate_music(self.dit, self.llm, params, config, save_dir=save_dir,
+                                  progress=progress)
+
+    def free_memory(self):
+        try:
+            import torch, gc
+            gc.collect()
+            torch.cuda.empty_cache()
+        except Exception:
+            pass

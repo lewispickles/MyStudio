@@ -1,0 +1,11 @@
+# Downloaded / generated during install - never committed
+/runtime/
+/engine/
+/My Songs/
+/installer/Output/
+
+# Personal notes
+/BUILD_PROMPT.md
+
+__pycache__/
+*.pyc
