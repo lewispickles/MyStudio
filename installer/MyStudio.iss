@@ -68,8 +68,6 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{#MyAppExe}"; Parameters: """{app
 
 [Run]
 Filename: "{#MyAppExe}"; Parameters: """{app}\studio\launcher.py"""; WorkingDir: "{app}\studio"; Description: "Open My Music Studio now"; Flags: postinstall nowait skipifsilent skipifdoesntexist
-; after a silent update from inside the studio, reopen it
-Filename: "{#MyAppExe}"; Parameters: """{app}\studio\launcher.py"""; WorkingDir: "{app}\studio"; Flags: nowait skipifdoesntexist; Check: WizardSilent
 
 [UninstallDelete]
 ; the downloaded parts (keeps "My Songs")
@@ -175,6 +173,9 @@ begin
     Params := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\studio\tools\setup.ps1') + '"' + Gpu + ' -NoShortcut';
     WizardForm.StatusLabel.Caption := 'Setting up the studio - a window shows the progress. This can take a while...';
     SetupOk := Exec('powershell.exe', Params, ExpandConstant('{app}'), SW_SHOW, ewWaitUntilTerminated, Code) and (Code = 0);
+    { after a silent update from inside the studio, reopen it (the [Run] section runs before this) }
+    if SetupOk and WizardSilent() then
+      Exec(ExpandConstant('{#MyAppExe}'), '"' + ExpandConstant('{app}\studio\launcher.py') + '"', ExpandConstant('{app}\studio'), SW_HIDE, ewNoWait, Code);
     if not SetupOk then
       SuppressibleMsgBox('The studio was copied, but setting it up didn''t finish (usually the internet connection dropped).' + #13#10#13#10 +
         'Run "Repair My Music Studio" from the Start menu to carry on where it stopped - nothing is downloaded twice.' + #13#10 +

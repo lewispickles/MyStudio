@@ -93,8 +93,9 @@ if (-not (Test-Path (Join-Path $Engine "acestep"))) {
 if ($Rebuild -and (Test-Path $Venv)) { Say "Rebuilding from scratch..."; Remove-Item -Recurse -Force $Venv }
 if (-not (Test-Path $Py)) {
   Say "Setting up Python..."
-  & $Uv python install 3.12
-  & $Uv venv --python 3.12 --seed $Venv
+  # kept entirely inside the studio folder: no shortcuts in the user's profile, no registry entries
+  & $Uv python install 3.12 --no-bin --no-registry
+  & $Uv venv --python 3.12 --managed-python --seed $Venv
   if ($LASTEXITCODE -ne 0) { throw "Python couldn't be set up. Check your internet connection and try again." }
 }
 
@@ -138,11 +139,11 @@ Push-Location $Engine
 & $Py -m acestep.model_downloader 2>&1 | Select-String -Pattern "complete|Downloading|already" | ForEach-Object { "     $_" }
 & $Py -m acestep.model_downloader --model acestep-v15-xl-turbo --skip-main 2>&1 | Select-String -Pattern "complete|Downloading|already" | ForEach-Object { "     $_" }
 Pop-Location
-& $Py -c "import sys; sys.path.insert(0, r'$Root\studio'); import engine_bridge, stems; stems._load(); print('     Stem separator ready.')"
+& $Py -c "import sys; sys.path.insert(0, r'$Root\studio'); import engine_bridge, stems; stems._load(); print('     Stem separator ready.')" | ForEach-Object { "$_" }
 
 # 7. Health check
 Say "Testing your graphics card..."
-& $Py -c "import torch; assert torch.cuda.is_available(); print('     Found:', torch.cuda.get_device_name(0))"
+& $Py -c "import torch; assert torch.cuda.is_available(); print('     Found:', torch.cuda.get_device_name(0))" | ForEach-Object { "$_" }
 if ($LASTEXITCODE -ne 0) {
   if ($Gpu -eq "nvidia") { throw "Your NVIDIA card wasn't detected. Update your GeForce driver (version 572 or newer for RTX 50 cards), restart, and run this again." }
   throw "Your AMD card wasn't detected. Update your AMD Adrenalin driver (26.1.1 or newer), restart, and run this again."
@@ -152,7 +153,7 @@ if ($LASTEXITCODE -ne 0) {
 Say "Tuning the studio for your graphics card..."
 $tuneArgs = @((Join-Path $Root "studio\tools\autotune.py"))
 if ($Retune) { $tuneArgs += "--force" }
-& $Py @tuneArgs
+& $Py @tuneArgs | ForEach-Object { "$_" }   # piped so the result also lands in install.log
 Remove-Item -Recurse -Force (Join-Path $Runtime "work\autotune") -ErrorAction SilentlyContinue
 
 # 9. Desktop shortcut
