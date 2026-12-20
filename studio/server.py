@@ -237,17 +237,19 @@ def _syllables(word: str) -> int:
     return max(1, n)
 
 
-def singable(lyrics: str) -> float:
-    """Share of sung lines in the 5-12 syllable sweet spot (ACE-Step's guide: 6-10 per line
-    sings best; very long lines get rushed and slurred)."""
+def singable(lyrics: str, lo: int = 6, hi: int = 10) -> float:
+    """Share of sung lines near the style's comfortable length (ACE-Step's guide: 6-10 per line
+    sings best; long lines get rushed and slurred, and slow grooves want shorter ones)."""
+    lo, hi = lo - 1, hi + 1
     lines = [l for l in lyrics.splitlines() if l.strip() and not l.strip().startswith("[")]
     if not lines:
         return 1.0
     counts = [sum(_syllables(w) for w in re.sub(r"\([^)]*\)", " ", l).split()) for l in lines]
-    return sum(1 for c in counts if 5 <= c <= 12) / len(counts)
+    return sum(1 for c in counts if lo <= c <= hi) / len(counts)
 
 
-def score_lyrics(lyrics: str, idea: str, language: str) -> tuple[float, str]:
+def score_lyrics(lyrics: str, idea: str, language: str,
+                 syllables: tuple[int, int] = (6, 10)) -> tuple[float, str]:
     """0..1+: real words, sticks to the idea, has the parts we need to build the structure."""
     words = [w.strip(".,!?'\"()-").lower() for line in lyrics.splitlines()
              if not line.strip().startswith("[") for w in line.split()]
@@ -262,7 +264,7 @@ def score_lyrics(lyrics: str, idea: str, language: str) -> tuple[float, str]:
     topic = (sum(1 for w in idea_words if w[:5] in text) / len(idea_words)) if idea_words else 1.0
     parts = structure.parse_parts(lyrics)
     shape = (("chorus" in parts) + ("verse1" in parts) + ("verse2" in parts) + ("pre" in parts or "bridge" in parts)) / 4
-    sing = singable(lyrics) if language == "en" else 1.0
+    sing = singable(lyrics, *syllables) if language == "en" else 1.0
     score = 0.3 * real_score + 0.25 * min(1.0, topic / 0.5) + 0.25 * shape + 0.2 * sing
     return score, f"real {real:.0%}, on-topic {topic:.0%}, shape {shape:.0%}, singable {sing:.0%}"
 
@@ -337,8 +339,9 @@ def _fullness(lyrics: str, form: str, phrase: int) -> float:
 
 def write_song_text(idea: str, genre: dict, voice: dict, mood: dict | None, language: str,
                     creativity: float = 0.5, length: str = "normal",
-                    bass_level: str = "normal", phrase: int | None = None) -> dict:
+                    bass_level: str = "normal", phrase: int | None = None, bpm: float | None = None) -> dict:
     phrase = int(phrase or genre.get("phrase", 32))
+    syl = songwriter.syllable_range(genre, bpm)
     instrumental = voice["id"] == "none"
     lang = LANG_NAMES.get(language, "English")
     form = genre.get("form", "song")
@@ -355,18 +358,18 @@ def write_song_text(idea: str, genre: dict, voice: dict, mood: dict | None, lang
         for attempt in range(3):
             try:
                 draft = songwriter.write(idea, genre, voice, mood, lang, temperature=temperature,
-                                         gpu_lock=engine.lock, make_room=engine.make_room)
+                                         gpu_lock=engine.lock, make_room=engine.make_room, bpm=bpm)
             except Exception as e:  # noqa: BLE001
                 print(f"[studio] lyricist failed: {e}")
                 break
             text = tidy_lyrics(draft["lyrics"])
-            score, why = score_lyrics(text, idea, language)
+            score, why = score_lyrics(text, idea, language, syl)
             full = _fullness(text, form, phrase)
-            score = 0.8 * score + 0.2 * full
+            score = 0.8 * score + 0.2 * full - 0.15 * (1 - singable(text, *syl))  # lines that fit the tempo
             print(f"[studio] lyric draft {attempt + 1}: score {score:.2f} ({why}, full {full:.0%})")
             if score > best_score:
                 best_score, lyrics, title = score, text, draft["title"]
-            if score >= 0.8 and full >= 0.99:
+            if score >= 0.8 and full >= 0.99 and singable(text, *syl) >= 0.8:
                 break
         songwriter.release()  # hand the memory back to the music engine
     if not lyrics:
@@ -402,9 +405,11 @@ JOBS: dict[str, dict] = {}
 JOB_QUEUE: "queue.Queue[str]" = queue.Queue()
 
 
-def _estimate_seconds(duration: float) -> float:
+def _estimate_seconds(duration: float, quality: str = "fast") -> float:
     # Measured on this PC; tuned_settings.json can refine it.
     per_min = eb.SETTINGS.get("seconds_per_minute", 6.0)
+    if quality == "best":
+        per_min = eb.SETTINGS.get("seconds_per_minute_best", per_min * 2)
     base = eb.SETTINGS.get("overhead_seconds", 12.0)
     return base + per_min * duration / 60.0
 
@@ -428,7 +433,7 @@ def _run_job(job_id: str) -> None:
         if lyrics is None or style is None:
             job.update(stage="Writing your lyrics…", progress=0.05)
             written = write_song_text(req.get("idea", ""), genre, voice, mood, language, creativity,
-                                      length["id"], req.get("bass") or "normal", req.get("phrase"))
+                                      length["id"], req.get("bass") or "normal", req.get("phrase"), bpm=req.get("bpm"))
             lyrics = lyrics if lyrics is not None else written["lyrics"]
             style = style or written["style"]
             title = title or written["title"]
@@ -477,6 +482,14 @@ def _run_job(job_id: str) -> None:
         takes = max(1, min(3, int(req.get("takes") or 1))) if can_listen else 1
         done_takes: list[str] = []
 
+        quality = "best" if req.get("quality") == "best" and engine.best_available() else "fast"
+        extra = {}
+        if req.get("reference_file"):
+            ref = UPLOADS / Path(req["reference_file"]).name
+            if ref.exists():
+                extra["reference_audio"] = str(ref)
+        engine.use_quality(quality, status=lambda s: job.update(stage=s))
+
         def record(take_seed: int) -> str:
             """One recording; lighter automatic retries if the card runs out of room."""
             nonlocal duration
@@ -484,7 +497,7 @@ def _run_job(job_id: str) -> None:
             last_err = None
             for attempt_dur in attempts:
                 try:
-                    job.update(eta=_estimate_seconds(attempt_dur) * max(1, takes - len(done_takes)))
+                    job.update(eta=_estimate_seconds(attempt_dur, quality) * max(1, takes - len(done_takes)))
                     task_type, src = "text2music", None
                     if req.get("remix_file"):
                         task_type, src = "cover", str(UPLOADS / Path(req["remix_file"]).name)
@@ -495,6 +508,7 @@ def _run_job(job_id: str) -> None:
                         save_dir=str(WORK), creativity=creativity, progress=progress,
                         task_type=task_type, src_audio=src,
                         cover_strength=float(req.get("remix_strength", 0.6)),
+                        extra=extra or None,
                     )
                     if result.success and result.audios:
                         duration = attempt_dur
@@ -544,7 +558,7 @@ def _run_job(job_id: str) -> None:
                           chosen=best["n"], variant=_style_variant(style, genre, voice, mood, req))
         job.update(state="done", progress=1.0, stage="Done!", song=song,
                    took=round(time.time() - job["started"], 1))
-        _learn_speed(float(length["seconds"]), (time.time() - job["started"]) / len(done_takes))
+        _learn_speed(float(length["seconds"]), (time.time() - job["started"]) / len(done_takes), quality)
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
         job.update(state="error", error=friendly_error(e))
@@ -552,13 +566,14 @@ def _run_job(job_id: str) -> None:
         engine.free_memory()
 
 
-def _learn_speed(duration: float, took: float) -> None:
-    # Keep the progress-bar estimate honest for this PC.
+def _learn_speed(duration: float, took: float, quality: str = "fast") -> None:
+    # Keep the progress-bar estimate honest for this PC (fast and best quality are timed separately).
     try:
+        key = "seconds_per_minute_best" if quality == "best" else "seconds_per_minute"
         spm = max(1.0, (took - eb.SETTINGS.get("overhead_seconds", 15.0)) / (duration / 60.0))
-        old = eb.SETTINGS.get("seconds_per_minute", spm)
-        eb.SETTINGS["seconds_per_minute"] = round(0.7 * old + 0.3 * spm, 2)
-        eb.save_tuned({"seconds_per_minute": eb.SETTINGS["seconds_per_minute"]})
+        old = eb.SETTINGS.get(key, spm)
+        eb.SETTINGS[key] = round(0.7 * old + 0.3 * spm, 2)
+        eb.save_tuned({key: eb.SETTINGS[key]})
     except Exception:
         pass
 
@@ -774,6 +789,7 @@ class WriteReq(BaseModel):
     length: str = "normal"
     bass: str = "more"
     phrase: int | None = None
+    bpm: int | None = None
 
 
 class MakeReq(BaseModel):
@@ -795,6 +811,8 @@ class MakeReq(BaseModel):
     bass: str = "more"
     phrase: int | None = None
     takes: int = 2
+    quality: str = "fast"            # "fast" or "best" (the slower, full-quality model)
+    reference_file: str | None = None  # a song to borrow the sound from
 
 
 @app.get("/api/status")
@@ -848,7 +866,7 @@ def write(req: WriteReq):
         raise HTTPException(400, "Tell me what your song is about first.")
     try:
         return write_song_text(req.idea, genre, voice, MOODS.get(req.mood or ""), req.language,
-                               req.creativity, req.length, req.bass, req.phrase)
+                               req.creativity, req.length, req.bass, req.phrase, req.bpm)
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
         raise HTTPException(500, friendly_error(e))
@@ -865,7 +883,8 @@ def make(req: MakeReq):
     JOBS[job_id] = {"id": job_id, "state": "waiting", "progress": 0.0,
                     "stage": "Waiting for the song before to finish…" if ahead else "Getting ready…",
                     "request": req.model_dump(), "created": time.time(),
-                    "eta": _estimate_seconds(LENGTHS.get(req.length, LENGTHS["normal"])["seconds"])}
+                    "eta": _estimate_seconds(LENGTHS.get(req.length, LENGTHS["normal"])["seconds"],
+                                             req.quality)}
     JOB_QUEUE.put(job_id)
     return {"job": job_id, "ahead": ahead}
 
@@ -1227,6 +1246,20 @@ def _lan_address() -> str | None:
         if ip.startswith(("192.168.", "10.", "172.")):
             return ip
     return None
+
+
+@app.get("/api/quality")
+def quality_status():
+    return {"best_available": engine.best_available(), "model": engine.best_model(),
+            "size_gb": 19 if "xl" in engine.best_model() else 5, **engine.download}
+
+
+@app.post("/api/quality/download")
+def quality_download(request: Request):
+    if not _is_this_pc(request):
+        raise HTTPException(403, "Start the download on the PC running the studio.")
+    engine.download_best()
+    return quality_status()
 
 
 @app.get("/api/network")

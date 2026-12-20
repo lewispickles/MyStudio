@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Best quality option.** A new "Sound quality" choice: **Fast** (as before) or **Best**, which uses ACE-Step's full model (50 steps instead of 8) for richer detail. It needs a one-time download (about 19 GB, or 5 GB on smaller cards) and takes roughly twice as long. In a side-by-side test with the same lyrics and seed, Best sang more of the words clearly (reggae 83% → 95%, house 68% → 71%) and put the vocal about 4 dB further forward.
+- **Sound like this song.** Under More options you can pick a track with the feel you're after, and the studio borrows its sound (instruments, groove and mix) without copying the tune or the words.
+- **Lyrics fit the tempo.** Slow, laid-back styles like Reggae and Lo-Fi now get shorter lines with room to breathe, so the singer stays on the beat. Rap gets denser lines. Reggae lines went from about 9 syllables to about 7.
+
 ## 1.2.0
 
 - **Listen to every take and pick your favourite.** When the studio records more than one take, it now keeps them all. Play each one under the song, and "Use" makes any take your song (download, mastering and stems all follow it). It no longer stops after the first clear take, so you always get the number of takes you asked for.

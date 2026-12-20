@@ -107,6 +107,12 @@
           <p class="muted small-note learn-note" id="learnNote"></p>
         </div>
 
+        <div class="phrase-block" id="qualityBlock">
+          <h2 class="step"><span>9</span> Sound quality</h2>
+          <div class="chips" id="qualityChips"></div>
+          <p class="muted small-note" id="qualityNote"></p>
+        </div>
+
         <details class="more" id="moreOptions">
           <summary>More options</summary>
           <div class="more-grid">
@@ -132,6 +138,15 @@
             <label class="opt toggle" title="Write your own lyrics instead of having them written for you.">
               <input type="checkbox" id="ownLyrics"><span>I'll write my own lyrics</span>
             </label>
+            <div class="opt" title="The studio borrows the sound of this song: its instruments, groove and mix. It doesn't copy the tune or the words.">
+              <span>Sound like this song <em class="muted">(optional)</em></span>
+              <div class="remix-row">
+                <label class="ghost small file-btn">📁 Choose file<input type="file" id="refFile" accept=".mp3,.wav,.flac,.ogg,.m4a" hidden></label>
+                <span id="refName" class="muted small">None chosen</span>
+                <button class="ghost small hidden" id="refClear">✕</button>
+              </div>
+              <small class="muted">Pick a track with the feel you're after. Only use music you have the right to use.</small>
+            </div>
             <div class="opt" title="Upload a song and the studio will make a new version of it in your chosen style.">
               <span>Remix one of your own audio files <em class="muted">(optional)</em></span>
               <div class="remix-row">

@@ -43,12 +43,51 @@ async function init() {
   state.takes = localStorage.getItem("takes") || "2";
   renderChips("#takesChips", TAKES, "takes", t => `${t.name} <small>${t.hint}</small>`);
   $("#takesChips").addEventListener("click", () => localStorage.setItem("takes", state.takes || "2"));
+  state.quality = localStorage.getItem("quality") || "fast";
+  renderChips("#qualityChips", QUALITY, "quality", q => `${q.name} <small>${q.hint}</small>`);
+  $("#qualityChips").addEventListener("click", onQualityPick);
+  refreshQuality();
   bindEvents();
   setupNetwork();
   pollStatus();
   loadSongs();
   setInterval(() => api("/api/ping", { method: "POST" }).catch(() => {}), 20000);
   api("/api/ping", { method: "POST" }).catch(() => {});
+}
+
+const QUALITY = [
+  { id: "fast", name: "Fast", hint: "about a minute a song" },
+  { id: "best", name: "Best", hint: "richer detail, about 2× slower" },
+];
+
+async function refreshQuality() {
+  try { state.qinfo = await api("/api/quality"); } catch { return; }
+  const q = state.qinfo, note = $("#qualityNote");
+  if (q.state === "working") {
+    note.textContent = `Downloading the best-quality model… ${Math.round(q.progress * 100)}% (you can keep making songs meanwhile)`;
+    setTimeout(refreshQuality, 3000);
+  } else if (q.state === "error") {
+    note.textContent = "The download didn't finish. Pick Best again to retry.";
+  } else if (!q.best_available) {
+    note.textContent = `Best uses the full ACE-Step model: 50 steps instead of 8, for richer detail. It needs a one-time ${q.size_gb} GB download.`;
+  } else {
+    note.textContent = "Best uses the full ACE-Step model (50 steps instead of 8) for richer detail. Switching between Fast and Best takes about half a minute.";
+  }
+  if (!q.best_available && state.quality === "best") {
+    state.quality = "fast";
+    $$("#qualityChips .chip").forEach(c => c.classList.toggle("selected", c.dataset.id === "fast"));
+  }
+}
+
+async function onQualityPick() {
+  localStorage.setItem("quality", state.quality);
+  const q = state.qinfo || {};
+  if (state.quality !== "best" || q.best_available) return;
+  if (q.state !== "working" &&
+      confirm(`Best quality needs a one-time download of about ${q.size_gb || 19} GB. Download it now?`)) {
+    try { state.qinfo = await api("/api/quality/download", { method: "POST" }); } catch (e) { toast(e.message); }
+  }
+  refreshQuality();
 }
 
 const TAKES = [
@@ -128,6 +167,9 @@ function bindEvents() {
   $("#rewriteBtn").onclick = () => writeLyrics();
   $("#errorBack").onclick = () => showSide("empty");
   $("#remixFile").onchange = onRemixFile;
+  $("#refFile").onchange = onRefFile;
+  $("#refClear").onclick = () => { state.ref = null; $("#refName").textContent = "None chosen";
+    $("#refClear").classList.add("hidden"); $("#refFile").value = ""; };
   $("#remixClear").onclick = () => { state.remix = null; $("#remixName").textContent = "None chosen";
     $("#remixClear").classList.add("hidden"); $("#remixStrengthRow").classList.add("hidden"); $("#remixFile").value = ""; };
   $("#libSearch").oninput = renderLibrary;
@@ -251,6 +293,7 @@ function formValues() {
     bass: state.bass || "normal", phrase: state.phrase || null, takes: +(state.takes || 2),
     bpm: bpm > 60 ? bpm : null,
     remix_file: state.remix?.file || null, remix_strength: +$("#remixStrength").value,
+    quality: state.quality || "fast", reference_file: state.ref?.file || null,
   };
 }
 
@@ -419,6 +462,7 @@ function anotherVersion(song) {
     length: song.length_id || "normal", lyrics: song.lyrics, style: song.style, title: song.title,
     language: r.language || "en", creativity: r.creativity ?? 0.5, bpm: r.bpm ?? null, seed: -1, remix_file: null,
     bass: song.bass || r.bass || "normal", phrase: r.phrase ?? null,
+    quality: r.quality || "fast", reference_file: r.reference_file || null, takes: r.takes || 1,
   });
 }
 
@@ -551,6 +595,17 @@ async function onRemixFile() {
     $("#remixStrengthRow").classList.remove("hidden");
     updateMakeButton();
   } catch (e) { $("#remixName").textContent = "None chosen"; toast(e.message); }
+}
+
+async function onRefFile() {
+  const f = $("#refFile").files[0]; if (!f) return;
+  $("#refName").textContent = "Uploading…";
+  const fd = new FormData(); fd.append("file", f);
+  try {
+    state.ref = await api("/api/upload", { method: "POST", body: fd });
+    $("#refName").textContent = f.name;
+    $("#refClear").classList.remove("hidden");
+  } catch (e) { $("#refName").textContent = "None chosen"; toast(e.message); }
 }
 
 // ------------------------------------------------------------------ other devices

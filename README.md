@@ -17,6 +17,8 @@ No cloud, no subscription, no upload limits. Everything runs on your own graphic
 | ✍️ **Writes the lyrics** | A local lyricist turns your idea into verses, a pre-chorus, a chorus and a bridge that stay on topic. You can edit every word before it's sung, or write your own. |
 | 🎤 **Sings and produces it** | Female, male or duet vocals (or instrumental), with a full arrangement in your chosen style. It's powered by the open-source [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Step-1.5) music model. |
 | 🔁 **Records several takes** | Up to three performances of each song. The studio listens to each one, picks the best, and lets you hear and swap between them all. |
+| 💎 **Fast or Best quality** | Fast makes a 3-minute song in about a minute. Best uses the full ACE-Step model for richer detail in about twice the time (a one-time 19 GB download). |
+| 🎧 **Sound like this song** | Give it a track with the feel you want, and it borrows the sound: instruments, groove and mix. |
 | 👍 **Learns your taste** | Rate takes 👍 / 👎. The studio learns what you like (steady or busy drums, clear vocals, more or less bass) and picks takes your way. |
 | 🎛️ **Masters it** | Every song comes out polished and loud enough for Spotify, radio or the club. Fine-tune it yourself with a live, in-browser mastering desk. |
 | 🎚️ **Splits stems** | Separate WAVs for Vocals, Drums, Bass and Music, for DJ sets, acapellas and remixes. |

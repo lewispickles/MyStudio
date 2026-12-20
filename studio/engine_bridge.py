@@ -138,6 +138,8 @@ class Engine:
         self.message = "Warming up the studio…"
         self.gpu_name = ""
         self.lock = threading.Lock()
+        self.loaded_dit = ""         # which music model is on the graphics card right now
+        self.download = {"state": "idle", "progress": 0.0, "error": ""}  # best-quality model download
 
     # ------------------------------------------------------------------ loading
     def load(self) -> None:
@@ -179,6 +181,7 @@ class Engine:
             self.state = "error"
             self.message = "The music engine didn't load. Run fix-it.bat to repair it."
             raise RuntimeError(msg)
+        self.loaded_dit = self.settings["dit_model"]
 
         self.message = "Loading the songwriter…"
         self.llm = LLMHandler()
@@ -243,6 +246,11 @@ class Engine:
             enable_normalization=False,  # the studio's own mastering handles levels
         )
         kw.update(self.settings.get("extra_params", {}))
+        if "sft" in self.loaded_dit:
+            # The full-quality model: the ACE-Step authors' own settings for it (50 steps, prompt
+            # guidance on, no detail-sharpening - that's for the 8-step models).
+            kw.update(inference_steps=int(self.settings.get("best_steps", 50)), shift=3.0,
+                      guidance_scale=float(self.settings.get("best_guidance", 7.0)), dcw_enabled=False)
         kw.update(extra or {})
         params = GenerationParams(**kw)
         config = GenerationConfig(
@@ -254,6 +262,84 @@ class Engine:
         with self.lock:
             return generate_music(self.dit, self.llm, params, config, save_dir=save_dir,
                                   progress=progress)
+
+    # ------------------------------------------------------------------ best quality
+    def best_model(self) -> str:
+        """The slower, full-quality partner of the model this PC was tuned for."""
+        return "acestep-v15-xl-sft" if "xl" in self.settings["dit_model"] else "acestep-v15-sft"
+
+    def best_available(self) -> bool:
+        return (ENGINE / "checkpoints" / self.best_model() / ".studio_complete").exists()
+
+    def download_best(self) -> None:
+        """Download the full-quality model once (runs in the background; see self.download)."""
+        if self.download["state"] == "working" or self.best_available():
+            return
+        name = self.best_model()
+        target = ENGINE / "checkpoints" / name
+        self.download.update(state="working", progress=0.0, error="")
+
+        def size(p: Path) -> int:
+            return sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) if p.exists() else 0
+
+        def run():
+            try:
+                from huggingface_hub import HfApi, snapshot_download
+                info = HfApi().model_info(f"ACE-Step/{name}", files_metadata=True)
+                total = sum((s.size or 0) for s in info.siblings) or 1
+                stop = threading.Event()
+
+                def watch():
+                    while not stop.wait(2):
+                        self.download["progress"] = min(0.99, size(target) / total)
+                threading.Thread(target=watch, daemon=True).start()
+                try:
+                    snapshot_download(f"ACE-Step/{name}", local_dir=str(target))
+                finally:
+                    stop.set()
+                (target / ".studio_complete").write_text("ok", encoding="utf-8")
+                self.download.update(state="done", progress=1.0)
+            except Exception as e:  # noqa: BLE001
+                self.download.update(state="error", error=str(e))
+        threading.Thread(target=run, daemon=True).start()
+
+    def use_quality(self, quality: str, status=None) -> str:
+        """Put the right music model on the graphics card ("fast" or "best"). Returns the one in use."""
+        want = self.best_model() if quality == "best" and self.best_available() else self.settings["dit_model"]
+        if want == self.loaded_dit:
+            return want
+        from acestep.handler import AceStepHandler
+        with self.lock:
+            if status:
+                status("Loading the best-quality model…" if want != self.settings["dit_model"]
+                       else "Loading the fast model…")
+            old, self.dit = self.dit, None
+            del old
+            self.free_memory()
+            self.dit = AceStepHandler()
+            msg, ok = self.dit.initialize_service(
+                project_root=str(ENGINE), config_path=want, device="cuda",
+                offload_to_cpu=self.settings["offload_to_cpu"],
+                offload_dit_to_cpu=self.settings["offload_dit_to_cpu"],
+            )
+            if ok:
+                self.loaded_dit = want
+                return want
+            print(f"[studio] couldn't load {want}: {msg}")
+            self.dit = None
+            self.free_memory()
+            self.dit = AceStepHandler()
+            back = self.settings["dit_model"]
+            msg2, ok2 = self.dit.initialize_service(
+                project_root=str(ENGINE), config_path=back, device="cuda",
+                offload_to_cpu=self.settings["offload_to_cpu"],
+                offload_dit_to_cpu=self.settings["offload_dit_to_cpu"],
+            )
+            self.loaded_dit = back if ok2 else ""
+            if not ok2:
+                self.ready, self.state = False, "error"
+                self.message = "The music engine didn't load. Run fix-it.bat to repair it."
+            raise RuntimeError(f"The best-quality model didn't load ({msg})")
 
     def make_room(self) -> None:
         """Move the music model off the graphics card so the lyricist can use it for a moment.

@@ -35,7 +35,9 @@ Rules:
 - Tell it like a real person talking: plain, everyday, conversational words. One central image or
   feeling, explored from different angles. No abstract imagery, no word salad.
 - Never use these overused words: {cliches}.
-- 6 to 10 syllables per line. Lines in the same section have about the same length.
+- {syl_lo} to {syl_hi} syllables per line - count them. ("we walk down to the sea" is 6 syllables.)
+  Lines in the same section have about the same length.
+  {pace}
 - Rhymes should feel natural (AABB or ABAB); never twist a line just to rhyme.
 - The chorus is short, catchy and easy to sing along to. It says what the song is about,
   and the title is in it.
@@ -55,6 +57,34 @@ SECTIONS = {
     "rap": [("Verse 1", 12), ("Chorus", 4), ("Verse 2", 12), ("Verse 3", 12), ("Bridge", 4)],
     "chill": [("Verse 1", 6), ("Chorus", 4), ("Verse 2", 6), ("Bridge", 4)],
 }
+
+
+def syllable_range(genre: dict, bpm: float | None = None) -> tuple[int, int]:
+    """Comfortable syllables per sung line for this style and tempo. Slow, laid-back grooves
+    need short lines with room to breathe, or the singer crams words in and drifts off the beat."""
+    if genre.get("syllables"):
+        lo, hi = genre["syllables"]
+        return int(lo), int(hi)
+    bpm = float(bpm or genre.get("bpm") or 110)
+    if genre.get("form") == "rap":
+        return 8, 13
+    if bpm <= 85 or bpm >= 150:  # slow grooves, and half-time vocals over drum & bass
+        return 5, 8
+    if bpm <= 100:
+        return 6, 9
+    return 6, 10
+
+
+def pace_note(genre: dict, bpm: float | None = None) -> str:
+    bpm = float(bpm or genre.get("bpm") or 110)
+    if genre.get("form") == "rap":
+        return "Rap verses can be denser, but every line must ride the beat."
+    if bpm <= 85:
+        return (f"The groove is slow and laid-back ({bpm:.0f} BPM): keep lines short and simple, "
+                "with space between phrases, so the singer can sit right on the beat.")
+    if bpm >= 150:
+        return "The drums are fast but the vocal floats at half speed: short, open lines."
+    return "Short, simple lines sing best and stay in time."
 
 
 def available() -> bool:
@@ -106,7 +136,7 @@ def build_request(idea: str, genre: dict, voice: dict, mood: dict | None, langua
 
 
 def write(idea: str, genre: dict, voice: dict, mood: dict | None, language: str = "English",
-          temperature: float = 0.8, gpu_lock=None, make_room=None) -> dict:
+          temperature: float = 0.8, gpu_lock=None, make_room=None, bpm: float | None = None) -> dict:
     """Returns {"title": str, "lyrics": str}."""
     import torch
     form = genre.get("form", "song")
@@ -116,7 +146,10 @@ def write(idea: str, genre: dict, voice: dict, mood: dict | None, language: str 
     sections = "\n\n".join(f"[{name}]\n{body(n)}" for name, n in plan)
     counts = ", ".join(f"{name} exactly {n} lines" + (f" ({n // 4} stanzas of 4)" if n > 4 else "") for name, n in plan)
     messages = [
-        {"role": "system", "content": RULES.format(cliches=", ".join(CLICHES), sections=sections, counts=counts)},
+        {"role": "system", "content": RULES.format(cliches=", ".join(CLICHES), sections=sections, counts=counts,
+                                                   syl_lo=syllable_range(genre, bpm)[0],
+                                                   syl_hi=syllable_range(genre, bpm)[1],
+                                                   pace=pace_note(genre, bpm))},
         {"role": "user", "content": build_request(idea, genre, voice, mood, language)},
     ]
     with _lock:
