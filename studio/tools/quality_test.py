@@ -40,7 +40,7 @@ def make(body):
         time.sleep(3)
 
 
-genres = sys.argv[1:] or ["reggae", "house"]
+genres = [a for a in sys.argv[1:] if not a.startswith("--")][:sys.argv.index("--steps") - 1] if "--steps" in sys.argv else (sys.argv[1:] or ["reggae", "house"])
 plans = []
 for g in genres:
     w = call("/api/write", {"idea": IDEAS.get(g, "a summer night drive"), "genre": g, "voice": "female",
@@ -49,11 +49,15 @@ for g in genres:
     print(f"[{g}] lyrics written: {w['title']}", flush=True)
 
 results = []
-for quality in ("fast", "best"):  # all fast first, then all best: the model only swaps once
+VARIANTS = [("fast", None), ("best", None)]
+if "--steps" in sys.argv:  # e.g. --steps 50 30 : Best at each step count
+    i = sys.argv.index("--steps")
+    VARIANTS = [("best", int(s)) for s in sys.argv[i + 1:]]
+for quality, steps in VARIANTS:  # grouped by quality so the model only swaps once
     for g, w in plans:
         st = make({"idea": IDEAS.get(g, ""), "genre": g, "voice": "female", "length": "normal",
-                   "lyrics": w["lyrics"], "style": w["style"], "title": f"{w['title']} ({quality})",
-                   "takes": 1, "bass": "more", "seed": 4242, "quality": quality})
+                   "lyrics": w["lyrics"], "style": w["style"], "title": f"{w['title']} ({quality}{' ' + str(steps) if steps else ''})",
+                   "takes": 1, "bass": "more", "seed": 4242, "quality": quality, "steps": steps})
         if st["state"] == "error":
             print(json.dumps({"genre": g, "quality": quality, "error": st.get("error")}), flush=True)
             continue
@@ -63,7 +67,9 @@ for quality in ("fast", "best"):  # all fast first, then all best: the model onl
         v, _ = sf.read(str(folder / "_vocals.flac"), always_2d=True)
         acc, _ = listen.clarity(x, sr, w["lyrics"], vocals=v)
         f = learning.measure(x, sr, BPM.get(g, 110), v, acc)
-        row = {"genre": g, "quality": quality, "took_s": st.get("took"), "words_clear": round(acc, 2),
+        import keycheck
+        k = keycheck.check(x, v, sr)
+        row = {"genre": g, "quality": quality, "steps": steps, "in_key": k["in_key"], "took_s": st.get("took"), "words_clear": round(acc, 2),
                "double_time": f.get("double_time"), "vocal_vs_music_db": f.get("vocal_vs_music"),
                "mp3": str(folder / song["mp3"])}
         results.append(row)

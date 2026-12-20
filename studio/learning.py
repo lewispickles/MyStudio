@@ -25,10 +25,10 @@ import numpy as np
 import engine_bridge as eb
 
 FILE = eb.RUNTIME / "learning.json"
-FEATURES = ("clarity", "vocal_vs_music", "double_time", "hats_per_beat", "low_share")
+FEATURES = ("clarity", "vocal_vs_music", "double_time", "hats_per_beat", "low_share", "in_key")
 NAMES = {"clarity": "clear vocals", "vocal_vs_music": "the vocal sitting on top of the music",
          "double_time": "a busier, faster-feeling beat", "hats_per_beat": "busy hi-hats",
-         "low_share": "more bass"}
+         "low_share": "more bass", "in_key": "the singer staying in key with the music"}
 # Before any ratings: the paragraph description tested better, so it starts favoured (about 9 in 10 songs).
 PRIOR = {"caption": (3.0, 1.0), "tags": (1.0, 2.0)}
 _lock = threading.Lock()
@@ -118,7 +118,22 @@ def measure(x: np.ndarray, sr: int, bpm: float, vocals: np.ndarray | None = None
             out["vocal_vs_music"] = vocal_vs_music(x, vocals, sr)
         except Exception:
             pass
+        try:
+            import keycheck
+            k = keycheck.check(x, vocals, sr)
+            out.update(in_key=k["in_key"], off_scale=k["off_scale"], tuning_gap=k["tuning_gap"], key=k["key"])
+        except Exception:
+            pass
     return {k: (round(v, 4) if isinstance(v, float) else v) for k, v in out.items()}
+
+
+def _base(features: dict) -> float:
+    """Before your ratings take over: clear words, and a singer in key with the music
+    (a clearly out-of-key take scores half)."""
+    base = features.get("clarity")
+    base = 0.5 if base is None else float(base)
+    k = features.get("in_key")
+    return base * (0.5 + 0.5 * float(k)) if k is not None else base
 
 
 # ------------------------------------------------------------------ ratings
@@ -192,9 +207,8 @@ def _model():
 
 
 def take_score(features: dict) -> float:
-    """0..1: how much you'd probably like this take. Starts as vocal clarity; your ratings take over."""
-    base = features.get("clarity")
-    base = 0.5 if base is None else float(base)
+    """0..1: how much you'd probably like this take. Starts as clarity and key; your ratings take over."""
+    base = _base(features)
     m = _model()
     if not m:
         return base

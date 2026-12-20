@@ -57,35 +57,50 @@ async function init() {
 
 const QUALITY = [
   { id: "fast", name: "Fast", hint: "about a minute a song" },
-  { id: "best", name: "Best", hint: "richer detail, about 2× slower" },
+  { id: "better", name: "Better", hint: "full model, richer detail" },
+  { id: "best", name: "Best", hint: "biggest full model" },
 ];
 
 async function refreshQuality() {
   try { state.qinfo = await api("/api/quality"); } catch { return; }
-  const q = state.qinfo, note = $("#qualityNote");
-  if (q.state === "working") {
-    note.textContent = `Downloading the best-quality model… ${Math.round(q.progress * 100)}% (you can keep making songs meanwhile)`;
+  const opts = state.qinfo.options || {}, note = $("#qualityNote");
+  const busy = Object.entries(opts).find(([, o]) => o.state === "working");
+  const q = state.quality, o = opts[q];
+  $$("#qualityChips .chip").forEach(c => {
+    const oo = opts[c.dataset.id];
+    c.title = !oo ? "" : oo.available ? "" : `Needs a one-time ${oo.size_gb} GB download`;
+  });
+  if (busy) {
+    note.textContent = `Downloading the ${busy[0] === "best" ? "Best" : "Better"} model… ${Math.round(busy[1].progress * 100)}% (you can keep making songs meanwhile)`;
     setTimeout(refreshQuality, 3000);
-  } else if (q.state === "error") {
-    note.textContent = "The download didn't finish. Pick Best again to retry.";
-  } else if (!q.best_available) {
-    note.textContent = `Best uses the full ACE-Step model: 50 steps instead of 8, for richer detail. It needs a one-time ${q.size_gb} GB download.`;
+  } else if (o && o.state === "error") {
+    note.textContent = "The download didn't finish. Pick it again to carry on from where it stopped.";
+  } else if (q === "better") {
+    note.textContent = o?.available
+      ? "Better uses ACE-Step's full model: 50 steps instead of 8, for richer detail. It can take a little longer than Fast."
+      : `Better uses ACE-Step's full model (50 steps instead of 8). It needs a one-time ${o?.size_gb || 5} GB download.`;
+  } else if (q === "best") {
+    note.textContent = (o?.slow ? "⚠ On this graphics card Best is very slow (10+ minutes a song) - Better is recommended. " : "")
+      + (o?.available ? "Best uses the biggest full model for the most detail."
+                      : `Best uses the biggest full model. It needs a one-time ${o?.size_gb || 19} GB download.`);
   } else {
-    note.textContent = "Best uses the full ACE-Step model (50 steps instead of 8) for richer detail. Switching between Fast and Best takes about half a minute.";
+    note.textContent = "Fast makes a song in about a minute. Better and Best use ACE-Step's full models for richer detail, and take longer.";
   }
-  if (!q.best_available && state.quality === "best") {
+  if (o && !o.available && !busy) {  // can't use it yet - fall back to Fast until it's downloaded
     state.quality = "fast";
+    localStorage.setItem("quality", "fast");
     $$("#qualityChips .chip").forEach(c => c.classList.toggle("selected", c.dataset.id === "fast"));
   }
 }
 
 async function onQualityPick() {
-  localStorage.setItem("quality", state.quality);
-  const q = state.qinfo || {};
-  if (state.quality !== "best" || q.best_available) return;
-  if (q.state !== "working" &&
-      confirm(`Best quality needs a one-time download of about ${q.size_gb || 19} GB. Download it now?`)) {
-    try { state.qinfo = await api("/api/quality/download", { method: "POST" }); } catch (e) { toast(e.message); }
+  const q = state.quality, o = (state.qinfo?.options || {})[q];
+  localStorage.setItem("quality", q);
+  if (!o || o.available) { refreshQuality(); return; }
+  const name = q === "best" ? "Best" : "Better";
+  const warn = o.slow ? "\n\nNote: on this graphics card Best is very slow (10+ minutes a song). Better is recommended." : "";
+  if (o.state !== "working" && confirm(`${name} quality needs a one-time download of about ${o.size_gb} GB. Download it now?${warn}`)) {
+    try { await api("/api/quality/download", { method: "POST", body: { quality: q } }); } catch (e) { toast(e.message); }
   }
   refreshQuality();
 }
@@ -352,6 +367,7 @@ async function trackJob(id) {
   try { j = await api(`/api/job/${id}`); } catch (e) { return showError(e.message); }
   if (j.state === "error") return showError(j.error);
   if (j.state === "done") {
+    if (j.note) toast(j.note);
     setBusy(false);
     $("#pgFill").style.width = "100%";
     state.songs.unshift(j.song);
@@ -674,6 +690,7 @@ function takesPanel(song) {
       <button class="take-play" data-take="${t.n}" data-song="${esc(song.id)}" title="Play take ${t.n}">▶</button>
       <span class="take-name">Take ${t.n}${t.n === chosen ? ` <em>· chosen</em>` : ""}</span>
       ${t.clarity != null ? `<span class="muted small" title="Share of the lyrics heard clearly">🎤 ${Math.round(t.clarity * 100)}%</span>` : ""}
+      ${t.features?.in_key != null && t.features.in_key < 0.4 ? `<span class="small off-key" title="The singer seems to be in a different key from the music">⚠ off-key</span>` : ""}
       <span class="take-tools">${rateBtns(t)}
       ${t.n === chosen ? "" : `<button class="ghost small" data-use="${t.n}" data-song="${esc(song.id)}" title="Make this take your song (MP3, WAV, mastering and stems all use it)">Use</button>`}</span>
     </div>`).join("")}

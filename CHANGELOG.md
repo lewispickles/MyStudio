@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0
+
+- **New "Better" quality.** Sound quality now has three choices: **Fast**, **Better** and **Best**. Better uses ACE-Step's standard-size full model (50 steps instead of 8, a one-time 5 GB download). On a 16 GB card it took about the same time as Fast. In a side-by-side test it kept the reggae groove steady instead of rushing, heard more of the words in house (72% → 85%) and put the vocal about 3–5 dB further forward. It fits comfortably on 12 GB graphics cards.
+- **Best is for 16 GB cards.** On smaller cards (like a 12 GB RTX 5070) the big model didn't fit. Songs took 10+ minutes and came out badly. The studio now warns you about this when you pick Best on a smaller card and recommends Better.
+- **Fixed:** when the graphics card ran out of memory, the studio retried a shorter song but kept the full lyrics. The structure fell apart, and it showed "Planning the arrangement" again after recording. Now, if a Better or Best song doesn't fit, it switches to Fast at the same length and tells you.
+- **In-key check.** The studio now checks whether the singer is in the same key as the music. When it picks the best take, an off-key take loses to an in-key one, and off-key takes show "⚠ off-key".
+- **Nu-Disco reworked.** It now asks for a live-band feel with bright major-key chords, and no longer asks for "filtered loops" or "French house" processing. In tests the singer stayed in key on every take.
+
 ## 1.3.1
 
 - **Fixed:** on a fresh install, setup could stop at "Checking the music models" with a red error before anything downloaded.

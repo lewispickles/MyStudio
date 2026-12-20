@@ -83,6 +83,23 @@ def save_tuned(values: dict) -> None:
 
 
 SETTINGS = _load_settings()
+
+
+def vram_gb() -> float:
+    """Graphics memory of this PC's card, in GB (0 if unknown)."""
+    try:
+        v = json.loads(TUNED_FILE.read_text(encoding="utf-8-sig")).get("_vram_gb")
+        if v:
+            return float(v)
+    except Exception:
+        pass
+    try:
+        import torch
+        if torch.cuda.is_available():
+            return round(torch.cuda.get_device_properties(0).total_memory / 1024**3, 1)
+    except Exception:
+        pass
+    return 0.0
 for _k, _v in _ENV_DEFAULTS.items():
     if MODE == "amd" or not _k.startswith(("ROCM", "MIOPEN", "PYTORCH_HIP")):
         os.environ.setdefault(_k, _v)
@@ -139,7 +156,7 @@ class Engine:
         self.gpu_name = ""
         self.lock = threading.Lock()
         self.loaded_dit = ""         # which music model is on the graphics card right now
-        self.download = {"state": "idle", "progress": 0.0, "error": ""}  # best-quality model download
+        self.downloads: dict[str, dict] = {}  # better/best model downloads in progress
 
     # ------------------------------------------------------------------ loading
     def load(self) -> None:
@@ -263,43 +280,56 @@ class Engine:
             return generate_music(self.dit, self.llm, params, config, save_dir=save_dir,
                                   progress=progress)
 
-    # ------------------------------------------------------------------ best quality
-    def best_model(self) -> str:
-        """The slower, full-quality partner of the model this PC was tuned for."""
-        return "acestep-v15-xl-sft" if "xl" in self.settings["dit_model"] else "acestep-v15-sft"
+    # ------------------------------------------------------------------ better / best quality
+    # The full (non-distilled) ACE-Step models: 50 steps with prompt guidance, for richer detail.
+    #   better - standard size (about 5 GB), fits 12 GB graphics cards comfortably
+    #   best   - the big XL one (about 19 GB). Needs ~14 GB of graphics memory; on smaller cards it
+    #            spills into normal memory and a song takes 10+ minutes.
+    QUALITY_MODELS = {"better": ("acestep-v15-sft", 5), "best": ("acestep-v15-xl-sft", 19)}
 
-    def best_available(self) -> bool:
-        return (ENGINE / "checkpoints" / self.best_model() / ".studio_complete").exists()
+    def quality_model(self, quality: str) -> str | None:
+        m = self.QUALITY_MODELS.get(quality)
+        return m[0] if m else None
 
-    def download_best(self) -> None:
-        """Download the full-quality model once (runs in the background; see self.download)."""
-        if self.download["state"] == "working" or self.best_available():
+    def quality_available(self, quality: str) -> bool:
+        name = self.quality_model(quality)
+        return bool(name) and (ENGINE / "checkpoints" / name / ".studio_complete").exists()
+
+    def quality_slow(self, quality: str) -> bool:
+        """True if this card is too small for the model to run at a sensible speed."""
+        gb = vram_gb()
+        return quality == "best" and 0 < gb < 14
+
+    def download_quality(self, quality: str) -> None:
+        """Download a full-quality model once (in the background; see self.downloads)."""
+        name = self.quality_model(quality)
+        state = self.downloads.setdefault(quality, {"state": "idle", "progress": 0.0, "error": ""})
+        if not name or state["state"] == "working" or self.quality_available(quality):
             return
-        name = self.best_model()
         target = ENGINE / "checkpoints" / name
-        self.download.update(state="working", progress=0.0, error="")
+        state.update(state="working", progress=0.0, error="")
 
         def run():
             try:
                 sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))
                 import fetch  # progress + resumes by itself if the connection drops
                 fetch.fetch(f"ACE-Step/{name}", target,
-                            on_progress=lambda done, total, _speed: self.download.update(progress=min(0.99, done / total)))
+                            on_progress=lambda done, total, _speed: state.update(progress=min(0.99, done / total)))
                 (target / ".studio_complete").write_text("ok", encoding="utf-8")
-                self.download.update(state="done", progress=1.0)
+                state.update(state="done", progress=1.0)
             except Exception as e:  # noqa: BLE001
-                self.download.update(state="error", error=str(e))
+                state.update(state="error", error=str(e))
         threading.Thread(target=run, daemon=True).start()
 
     def use_quality(self, quality: str, status=None) -> str:
-        """Put the right music model on the graphics card ("fast" or "best"). Returns the one in use."""
-        want = self.best_model() if quality == "best" and self.best_available() else self.settings["dit_model"]
+        """Put the right music model on the graphics card ("fast", "better" or "best")."""
+        want = (self.quality_model(quality) if self.quality_available(quality) else None) or self.settings["dit_model"]
         if want == self.loaded_dit:
             return want
         from acestep.handler import AceStepHandler
         with self.lock:
             if status:
-                status("Loading the best-quality model…" if want != self.settings["dit_model"]
+                status(f"Loading the {quality} quality model…" if want != self.settings["dit_model"]
                        else "Loading the fast model…")
             old, self.dit = self.dit, None
             del old
@@ -327,7 +357,7 @@ class Engine:
             if not ok2:
                 self.ready, self.state = False, "error"
                 self.message = "The music engine didn't load. Run fix-it.bat to repair it."
-            raise RuntimeError(f"The best-quality model didn't load ({msg})")
+            raise RuntimeError(f"The {quality} quality model didn't load ({msg})")
 
     def make_room(self) -> None:
         """Move the music model off the graphics card so the lyricist can use it for a moment.

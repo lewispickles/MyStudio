@@ -19,6 +19,9 @@ from pathlib import Path
 os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")  # we draw our own
 os.environ.setdefault("HF_HUB_DOWNLOAD_TIMEOUT", "60")
 
+import logging
+logging.getLogger("huggingface_hub").setLevel(logging.ERROR)  # no "install hf_xet" chatter
+
 RETRIES = 8
 SMALL = 10 * 1024 * 1024  # small files (configs, code) only need to exist; the engine may update them
 

@@ -408,8 +408,8 @@ JOB_QUEUE: "queue.Queue[str]" = queue.Queue()
 def _estimate_seconds(duration: float, quality: str = "fast") -> float:
     # Measured on this PC; tuned_settings.json can refine it.
     per_min = eb.SETTINGS.get("seconds_per_minute", 6.0)
-    if quality == "best":
-        per_min = eb.SETTINGS.get("seconds_per_minute_best", per_min * 2)
+    if quality in ("better", "best"):
+        per_min = eb.SETTINGS.get(f"seconds_per_minute_{quality}", per_min * 2)
     base = eb.SETTINGS.get("overhead_seconds", 12.0)
     return base + per_min * duration / 60.0
 
@@ -482,12 +482,14 @@ def _run_job(job_id: str) -> None:
         takes = max(1, min(3, int(req.get("takes") or 1))) if can_listen else 1
         done_takes: list[str] = []
 
-        quality = "best" if req.get("quality") == "best" and engine.best_available() else "fast"
+        quality = req.get("quality") if engine.quality_available(req.get("quality") or "") else "fast"
         extra = {}
         if req.get("reference_file"):
             ref = UPLOADS / Path(req["reference_file"]).name
             if ref.exists():
                 extra["reference_audio"] = str(ref)
+        if req.get("steps"):
+            extra["inference_steps"] = max(4, min(100, int(req["steps"])))
         engine.use_quality(quality, status=lambda s: job.update(stage=s))
 
         def record(take_seed: int) -> str:
@@ -519,6 +521,15 @@ def _run_job(job_id: str) -> None:
                     engine.free_memory()
                     if "memory" not in str(e).lower():
                         break
+                    if engine.loaded_dit != eb.SETTINGS["dit_model"]:
+                        # The full-quality model didn't fit on this card. Cutting the song shorter
+                        # would cram the lyrics and break the structure, so switch to the fast model
+                        # at the same length instead.
+                        job.update(stage="Not enough graphics memory for this quality - switching to Fast…",
+                                   note="This graphics card didn't have room for that quality, so this song was made on Fast.")
+                        engine.use_quality("fast", status=lambda s: job.update(stage=s))
+                        return record(take_seed)
+                    job.update(stage="Not enough graphics memory - trying a shorter song…")
             raise RuntimeError(str(last_err))
 
         bpm = float(req.get("bpm") or genre.get("bpm") or 120)
@@ -569,7 +580,7 @@ def _run_job(job_id: str) -> None:
 def _learn_speed(duration: float, took: float, quality: str = "fast") -> None:
     # Keep the progress-bar estimate honest for this PC (fast and best quality are timed separately).
     try:
-        key = "seconds_per_minute_best" if quality == "best" else "seconds_per_minute"
+        key = f"seconds_per_minute_{quality}" if quality in ("better", "best") else "seconds_per_minute"
         spm = max(1.0, (took - eb.SETTINGS.get("overhead_seconds", 15.0)) / (duration / 60.0))
         old = eb.SETTINGS.get(key, spm)
         eb.SETTINGS[key] = round(0.7 * old + 0.3 * spm, 2)
@@ -811,8 +822,9 @@ class MakeReq(BaseModel):
     bass: str = "more"
     phrase: int | None = None
     takes: int = 2
-    quality: str = "fast"            # "fast" or "best" (the slower, full-quality model)
+    quality: str = "fast"            # "fast", "better" or "best" (slower, full-quality models)
     reference_file: str | None = None  # a song to borrow the sound from
+    steps: int | None = None           # testing only: override the number of steps
 
 
 @app.get("/api/status")
@@ -1250,15 +1262,18 @@ def _lan_address() -> str | None:
 
 @app.get("/api/quality")
 def quality_status():
-    return {"best_available": engine.best_available(), "model": engine.best_model(),
-            "size_gb": 19 if "xl" in engine.best_model() else 5, **engine.download}
+    out = {}
+    for q, (name, size) in engine.QUALITY_MODELS.items():
+        out[q] = {"available": engine.quality_available(q), "size_gb": size, "slow": engine.quality_slow(q),
+                  **engine.downloads.get(q, {"state": "idle", "progress": 0.0, "error": ""})}
+    return {"options": out, "vram_gb": eb.vram_gb()}
 
 
 @app.post("/api/quality/download")
-def quality_download(request: Request):
+def quality_download(request: Request, body: dict):
     if not _is_this_pc(request):
         raise HTTPException(403, "Start the download on the PC running the studio.")
-    engine.download_best()
+    engine.download_quality(body.get("quality", "better"))
     return quality_status()
 
 

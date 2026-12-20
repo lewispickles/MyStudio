@@ -317,3 +317,4 @@ a.cta.as-link { display: inline-block; text-decoration: none; color: #fff; text-
 .thumb { min-width: 34px; opacity: .65; }
 .thumb.on { opacity: 1; border-color: #ff4fa3; background: rgba(255,79,163,.15); }
 .learn-note { margin-top: 6px; }
+.off-key { color: #ffb020; white-space: nowrap; }
