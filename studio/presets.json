@@ -1,190 +1,979 @@
 {
-  "_note": "style = caption sent to the music engine (no BPM/key in it - those go in bpm). form = song structure template. master = automatic mastering defaults (dB, punch 0-1, width 0.6-1.5, lufs target).",
-  "genres": [
-    {"id": "house", "name": "Vocal House", "group": "House", "icon": "🏠", "colors": ["#ff6a3d", "#ffb13d"],
-     "blurb": "Big commercial club anthem",
-     "style": "modern vocal house club anthem, punchy four-on-the-floor kick, tight claps, crisp shuffled hi-hats, bouncy rolling bassline, lush stacked chord stabs, uplifting filtered synths, big catchy vocal hook, euphoric build-up and drop, Ibiza main room energy, radio-ready commercial dance production",
-     "bpm": 124, "phrase": 32, "form": "club", "vocal_hint": "soulful powerful", "lyric_style": "big singalong hook, short punchy lines, uplifting dancefloor message",
-     "master": {"bass": 2.0, "sub": 1.5, "mud": -1.5, "presence": 1.0, "air": 1.5, "punch": 0.6, "width": 1.1, "lufs": -8.5}},
-    {"id": "deep_house", "name": "Deep House", "group": "House", "icon": "🌊", "colors": ["#1e3c72", "#2a9d8f"],
-     "blurb": "Smooth, warm and late-night",
-     "style": "deep house, warm round sub bassline, jazzy minor seventh chords on Rhodes electric piano, soft dusty kick, shuffled swung hi-hats, rimshots, lush analog pads, subtle vinyl warmth, hypnotic late-night groove, intimate and sophisticated, smooth polished club mix",
-     "bpm": 121, "phrase": 32, "form": "club", "vocal_hint": "breathy intimate", "lyric_style": "sparse sensual phrases, a hypnotic repeated hook",
-     "master": {"bass": 1.5, "sub": 1.0, "mud": -1.5, "presence": 0.5, "air": 1.0, "punch": 0.4, "width": 1.15, "lufs": -9.5}},
-    {"id": "piano_house", "name": "Piano House", "group": "House", "icon": "🎹", "colors": ["#f7971e", "#ffd200"],
-     "blurb": "Big piano chords, hands in the air",
-     "style": "euphoric piano house, bright rhythmic grand piano chord stabs, classic 90s Italo house feel, driving four-on-the-floor kick, rolling bassline, gospel-tinged energy, big hands-in-the-air breakdown, uplifting strings, festival anthem, polished modern club mix",
-     "bpm": 124, "phrase": 32, "form": "club", "vocal_hint": "powerful soulful diva", "lyric_style": "huge anthemic chorus, gospel-style uplifting lines",
-     "master": {"bass": 2.0, "sub": 1.5, "mud": -1.5, "presence": 1.5, "air": 2.0, "punch": 0.6, "width": 1.15, "lufs": -8.5}},
-    {"id": "chicago_house", "name": "Chicago House", "group": "House", "icon": "🌆", "colors": ["#8e2de2", "#ff0080"],
-     "blurb": "Raw, old-school jacking grooves",
-     "style": "classic Chicago house, raw drum machine groove with punchy 909 kick and claps, jacking swung hi-hats, squelchy acid 303 bassline, vintage organ and synth stabs, gritty analog warmth, old-school warehouse party feel, raw but punchy mix",
-     "bpm": 123, "phrase": 32, "form": "club", "vocal_hint": "soulful gospel", "lyric_style": "chanted dancefloor hooks, call and response, repetitive and raw",
-     "master": {"bass": 2.0, "sub": 1.0, "mud": -1.0, "presence": 1.0, "air": 1.0, "punch": 0.7, "width": 1.0, "lufs": -9.0}},
-    {"id": "tech_house", "name": "Tech House", "group": "House", "icon": "⚙️", "colors": ["#232526", "#7f8c8d"],
-     "blurb": "Punchy, groovy, peak-time",
-     "style": "peak-time tech house, punchy tight kick, rolling groovy offbeat bassline, crisp layered percussion loops, swung hi-hats, minimal synth stabs, catchy chopped vocal hook, tension build and drop, modern Ibiza club sound, loud punchy mix",
-     "bpm": 126, "phrase": 32, "form": "club", "vocal_hint": "cool spoken-style", "lyric_style": "very few words, a short catchy vocal phrase repeated",
-     "master": {"bass": 2.5, "sub": 2.0, "mud": -2.0, "presence": 1.0, "air": 1.5, "punch": 0.75, "width": 1.0, "lufs": -8.0}},
-    {"id": "afro_house", "name": "Afro House", "group": "House", "icon": "🥁", "colors": ["#c94b4b", "#f09819"],
-     "blurb": "Tribal grooves, sunset vibes",
-     "style": "afro house, organic tribal percussion, rolling congas and bongos, shakers and djembe, deep hypnotic groove, warm round sub bass, kalimba and marimba melodic motif, lush atmospheric pads, ethnic vocal chants, spiritual and uplifting, sunset terrace vibe, crisp high-end club production",
-     "bpm": 122, "phrase": 32, "form": "club", "vocal_hint": "soulful chant, call and response", "lyric_style": "short spiritual chant-like lines, a repeated hook",
-     "master": {"bass": 1.5, "sub": 1.5, "mud": -1.5, "presence": 1.5, "air": 2.0, "punch": 0.5, "width": 1.2, "lufs": -9.0}},
-    {"id": "melodic_house", "name": "Melodic House & Techno", "group": "House", "icon": "🌌", "colors": ["#4776e6", "#8e54e9"],
-     "blurb": "Emotional, cinematic club journey",
-     "style": "melodic house and techno, driving rolling bassline, hypnotic arpeggiated synth sequences, emotional minor-key lead melody, lush evolving pads, deep punchy kick, long tension build and euphoric release, cinematic festival atmosphere, wide polished modern mix",
-     "bpm": 123, "phrase": 64, "form": "club", "vocal_hint": "ethereal airy", "lyric_style": "few emotional lines, dreamy and atmospheric",
-     "master": {"bass": 1.5, "sub": 1.5, "mud": -1.5, "presence": 1.0, "air": 2.0, "punch": 0.55, "width": 1.25, "lufs": -9.0}},
-    {"id": "progressive_house", "name": "Progressive House", "group": "House", "icon": "🌅", "colors": ["#f857a6", "#ff5858"],
-     "blurb": "Uplifting, emotional festival builds",
-     "style": "progressive house, uplifting emotional chord progression, bright plucky lead synth, lush supersaw pads, driving kick and rolling bass, long emotional breakdown with piano, soaring build-up and euphoric drop, festival sunrise feeling, big wide polished mix",
-     "bpm": 126, "phrase": 64, "form": "club", "vocal_hint": "emotional soaring", "lyric_style": "uplifting emotional lyrics, big soaring chorus",
-     "master": {"bass": 1.5, "sub": 1.0, "mud": -1.5, "presence": 1.5, "air": 2.0, "punch": 0.6, "width": 1.25, "lufs": -8.5}},
-    {"id": "bass_house", "name": "Bass House", "group": "House", "icon": "🔈", "colors": ["#00b09b", "#96c93d"],
-     "blurb": "Gritty, wobbly bass drops",
-     "style": "bass house, bouncy rolling bassline with short gritty bass stabs on the offbeat, tight punchy kick and snappy clap, UK garage swing, crisp hi-hats, high energy build-up and big drop, clean balanced club mix with the vocal clearly on top of the bass", "bass_words": false,
-     "bpm": 126, "phrase": 32, "form": "club", "vocal_hint": "confident punchy", "lyric_style": "short aggressive vocal hooks, few words",
-     "master": {"bass": 3.0, "sub": 2.5, "mud": -2.0, "presence": 1.0, "air": 1.5, "punch": 0.8, "width": 1.0, "lufs": -7.5}},
-    {"id": "disco", "name": "Nu-Disco", "group": "House", "icon": "🪩", "colors": ["#ee0979", "#ff6a00"],
-     "blurb": "Funky basslines and glitter",
-     "style": "nu-disco, funky slap bassline, chic rhythm guitar, lush disco string section, four-on-the-floor kick, open hi-hats, glittery synths, filtered disco loops, retro 70s groove with modern French house polish",
-     "bpm": 118, "phrase": 32, "form": "club", "vocal_hint": "joyful groovy", "lyric_style": "fun celebratory dancefloor lyrics, singalong chorus",
-     "master": {"bass": 1.5, "sub": 1.0, "mud": -1.0, "presence": 1.5, "air": 2.0, "punch": 0.55, "width": 1.15, "lufs": -9.0}},
-
-    {"id": "techno", "name": "Techno", "group": "Techno & Trance", "icon": "🔊", "colors": ["#0f0c29", "#302b63"],
-     "blurb": "Dark, driving and hypnotic",
-     "style": "peak-time techno, pounding driving kick, rumbling sub bass, hypnotic repetitive synth sequence, industrial metallic percussion, dark warehouse atmosphere, relentless rising tension, acid textures, Berlin club sound, loud powerful mix",
-     "bpm": 132, "phrase": 64, "form": "club", "vocal_hint": "distant processed", "lyric_style": "a single hypnotic repeated phrase",
-     "master": {"bass": 2.0, "sub": 2.0, "mud": -2.0, "presence": 0.5, "air": 1.0, "punch": 0.75, "width": 1.05, "lufs": -8.0}},
-    {"id": "trance", "name": "Trance", "group": "Techno & Trance", "icon": "✨", "colors": ["#4facfe", "#00f2fe"],
-     "blurb": "Euphoric melodies and big builds",
-     "style": "uplifting trance, soaring supersaw lead melody, rolling offbeat bassline, euphoric emotional chord progression, gated pads, arpeggiated synths, long breakdown with emotional piano, massive build-up and euphoric drop, festival main stage, huge wide mix",
-     "bpm": 138, "phrase": 64, "form": "club", "vocal_hint": "ethereal soaring", "lyric_style": "emotional euphoric lyrics about light and love",
-     "master": {"bass": 1.5, "sub": 1.0, "mud": -1.5, "presence": 1.5, "air": 2.5, "punch": 0.6, "width": 1.3, "lufs": -8.5}},
-    {"id": "big_room", "name": "Festival / Big Room", "group": "Techno & Trance", "icon": "🎆", "colors": ["#fc4a1a", "#f7b733"],
-     "blurb": "Main stage drops and huge energy",
-     "style": "festival big room EDM, huge main stage drop, massive punchy kick, bright detuned lead synth, epic build-up with snare roll and risers, anthemic chords, crowd-pleasing euphoric energy, loud wide polished festival mix",
-     "bpm": 128, "phrase": 32, "form": "club", "vocal_hint": "anthemic powerful", "lyric_style": "short anthemic chant, hands-up crowd lines",
-     "master": {"bass": 2.0, "sub": 1.5, "mud": -1.5, "presence": 1.5, "air": 2.0, "punch": 0.8, "width": 1.2, "lufs": -7.5}},
-    {"id": "uk_garage", "name": "UK Garage", "group": "Techno & Trance", "icon": "💿", "colors": ["#00c6ff", "#0072ff"],
-     "blurb": "Skippy 2-step and bouncy bass",
-     "style": "UK garage, shuffled skippy 2-step drums, bouncy wobbly sub bassline, chopped pitched vocal samples, warm organ stabs, swung hi-hats, late 90s London club vibe with modern punchy production",
-     "bpm": 132, "phrase": 32, "form": "club", "vocal_hint": "smooth R&B", "lyric_style": "romantic catchy hooks, R&B style verses",
-     "master": {"bass": 2.0, "sub": 2.0, "mud": -1.5, "presence": 1.5, "air": 1.5, "punch": 0.6, "width": 1.1, "lufs": -8.5}},
-    {"id": "dnb", "name": "Drum & Bass", "group": "Techno & Trance", "icon": "⚡", "colors": ["#11998e", "#38ef7d"],
-     "blurb": "Fast breakbeats, huge bass",
-     "style": "drum and bass, fast rolling breakbeats, crisp snappy snare, deep reese sub bass, atmospheric pads, emotional piano chords, energetic build and heavy drop, modern liquid dancefloor drum and bass, clean punchy mix",
-     "bpm": 174, "phrase": 64, "form": "club", "vocal_hint": "airy emotional", "lyric_style": "emotional uplifting lyrics, soaring chorus",
-     "master": {"bass": 2.0, "sub": 2.5, "mud": -1.5, "presence": 1.0, "air": 2.0, "punch": 0.7, "width": 1.15, "lufs": -8.0}},
-
-    {"id": "pop", "name": "Pop", "group": "Pop & Urban", "icon": "🎤", "colors": ["#fc5c7d", "#6a82fb"],
-     "blurb": "Catchy, polished radio hit",
-     "style": "modern chart pop, instantly catchy hook, punchy drums, deep bass, bright synths and guitars, layered vocal harmonies, polished radio-ready production, huge memorable chorus, clean modern mix",
-     "bpm": 112, "phrase": 32, "form": "song", "vocal_hint": "clear catchy", "lyric_style": "relatable story, very catchy repeated chorus",
-     "master": {"bass": 1.5, "sub": 1.0, "mud": -1.5, "presence": 2.0, "air": 2.0, "punch": 0.55, "width": 1.1, "lufs": -9.0}},
-    {"id": "dance_pop", "name": "Commercial Dance", "group": "Pop & Urban", "icon": "💃", "colors": ["#f953c6", "#b91d73"],
-     "blurb": "Chart dance hit for the radio",
-     "style": "commercial dance pop hit, energetic four-on-the-floor beat, bright house piano and synth chords, big festival-style drop, instantly catchy vocal hook, euphoric and feel-good, polished chart-topping production",
-     "bpm": 124, "phrase": 32, "form": "club", "vocal_hint": "bright powerful", "lyric_style": "party, freedom and love, singalong chorus",
-     "master": {"bass": 2.0, "sub": 1.5, "mud": -1.5, "presence": 2.0, "air": 2.0, "punch": 0.65, "width": 1.15, "lufs": -8.0}},
-    {"id": "rnb", "name": "R&B", "group": "Pop & Urban", "icon": "💜", "colors": ["#614385", "#516395"],
-     "blurb": "Smooth vocals and silky grooves",
-     "style": "contemporary R&B, smooth laid-back groove, warm deep 808 sub bass, crisp trap hi-hats, lush electric piano chords, silky layered vocal harmonies and ad-libs, intimate and sensual, polished modern production",
-     "bpm": 90, "phrase": 32, "form": "song", "vocal_hint": "silky soulful runs", "lyric_style": "romantic intimate emotional lyrics",
-     "master": {"bass": 2.0, "sub": 2.0, "mud": -1.5, "presence": 1.5, "air": 2.0, "punch": 0.5, "width": 1.1, "lufs": -9.5}},
-    {"id": "hiphop", "name": "Hip-Hop", "group": "Pop & Urban", "icon": "🎧", "colors": ["#141e30", "#243b55"],
-     "blurb": "Hard-hitting beats and flow",
-     "style": "modern hip hop, hard-hitting punchy drums, deep booming 808 bass, crisp hi-hat rolls, dark melodic sample, confident rhythmic rap flow, catchy sung hook, loud polished mix",
-     "bpm": 92, "phrase": 64, "form": "rap", "vocal_hint": "confident rap", "lyric_style": "rap verses with internal rhyme and rhythm, catchy sung hook",
-     "master": {"bass": 2.5, "sub": 3.0, "mud": -2.0, "presence": 1.5, "air": 1.5, "punch": 0.65, "width": 1.0, "lufs": -8.5}},
-
-    {"id": "afrobeats", "name": "Afrobeats", "group": "Afro & Island", "icon": "🌍", "colors": ["#f12711", "#f5af19"],
-     "blurb": "Sunny, rhythmic and joyful",
-     "style": "afrobeats, bouncy syncopated afro percussion, log drums, shakers, warm guitar riffs, smooth deep bass, joyful sunny melody, catchy vocal hook with ad-libs, modern Lagos pop production, polished and warm",
-     "bpm": 104, "phrase": 32, "form": "song", "vocal_hint": "smooth melodic", "lyric_style": "joyful romantic lyrics, catchy repeated hook",
-     "master": {"bass": 2.0, "sub": 1.5, "mud": -1.5, "presence": 1.5, "air": 2.0, "punch": 0.55, "width": 1.15, "lufs": -9.0}},
-    {"id": "amapiano", "name": "Amapiano", "group": "Afro & Island", "icon": "🪘", "colors": ["#ff9966", "#ff5e62"],
-     "blurb": "Log drums and deep grooves",
-     "style": "amapiano, deep bouncing log drum bass, jazzy soulful piano chords, shakers and rimshots, laid-back groovy percussion, warm pads, smooth vocal chants, South African township dance groove, polished modern production",
-     "bpm": 112, "phrase": 32, "form": "club", "vocal_hint": "smooth soulful", "lyric_style": "laid-back repeated hooks, call and response",
-     "master": {"bass": 2.5, "sub": 2.5, "mud": -1.5, "presence": 1.0, "air": 1.5, "punch": 0.5, "width": 1.15, "lufs": -9.0}},
-    {"id": "reggae", "name": "Reggae", "group": "Afro & Island", "icon": "🌴", "colors": ["#56ab2f", "#f7b733"],
-     "blurb": "Laid-back offbeat island vibes",
-     "style": "roots reggae, offbeat skank guitar, deep heavy dub bassline, one drop drum rhythm, organ bubble, warm horns, laid-back sunny Jamaican groove, warm analog production with modern clarity",
-     "bpm": 76, "phrase": 32, "form": "song", "vocal_hint": "warm laid-back", "lyric_style": "positive uplifting lyrics, peace and love, sunny vibes",
-     "master": {"bass": 2.5, "sub": 2.0, "mud": -1.5, "presence": 1.5, "air": 1.0, "punch": 0.45, "width": 1.05, "lufs": -10.0}},
-    {"id": "dancehall", "name": "Dancehall", "group": "Afro & Island", "icon": "🔥", "colors": ["#e44d26", "#f16529"],
-     "blurb": "Bouncy riddims and energy",
-     "style": "modern dancehall, bouncy digital riddim, heavy deep bass, syncopated punchy drums, catchy synth hook, energetic Caribbean party vibe, loud polished production",
-     "bpm": 98, "phrase": 32, "form": "song", "vocal_hint": "energetic rhythmic", "lyric_style": "party lyrics, catchy rhythmic hook",
-     "master": {"bass": 2.5, "sub": 2.0, "mud": -1.5, "presence": 1.5, "air": 1.5, "punch": 0.6, "width": 1.05, "lufs": -8.5}},
-
-    {"id": "rock", "name": "Rock", "group": "Band & Chill", "icon": "🎸", "colors": ["#cb2d3e", "#ef473a"],
-     "blurb": "Guitars, drums and attitude",
-     "style": "modern rock, driving distorted electric guitars, powerful live drums, solid bass guitar, energetic anthemic chorus, raw band energy, big polished studio production",
-     "bpm": 128, "phrase": 32, "form": "song", "vocal_hint": "gritty powerful", "lyric_style": "passionate rebellious lyrics, anthemic chorus",
-     "master": {"bass": 1.0, "sub": 0.5, "mud": -2.0, "presence": 1.5, "air": 1.5, "punch": 0.6, "width": 1.1, "lufs": -9.0}},
-    {"id": "indie", "name": "Indie", "group": "Band & Chill", "icon": "🌻", "colors": ["#ffafbd", "#ffc3a0"],
-     "blurb": "Jangly guitars and heart",
-     "style": "indie pop rock, jangly chorus guitars, upbeat live drums, melodic bass, dreamy reverb, heartfelt and nostalgic, warm indie production",
-     "bpm": 118, "phrase": 32, "form": "song", "vocal_hint": "honest heartfelt", "lyric_style": "personal poetic nostalgic lyrics",
-     "master": {"bass": 1.0, "sub": 0.5, "mud": -1.5, "presence": 1.0, "air": 1.5, "punch": 0.45, "width": 1.15, "lufs": -10.0}},
-    {"id": "acoustic", "name": "Acoustic", "group": "Band & Chill", "icon": "🪕", "colors": ["#d1913c", "#ffd194"],
-     "blurb": "Just guitar, voice and feeling",
-     "style": "acoustic singer-songwriter, warm fingerpicked acoustic guitar, gentle piano, soft percussion, intimate natural recording, high-fidelity",
-     "bpm": 96, "phrase": 32, "form": "song", "vocal_hint": "gentle intimate", "lyric_style": "storytelling, honest and emotional",
-     "master": {"bass": 0.5, "sub": 0.0, "mud": -1.0, "presence": 1.0, "air": 1.5, "punch": 0.3, "width": 1.05, "lufs": -12.0}},
-    {"id": "soul_funk", "name": "Soul / Funk", "group": "Band & Chill", "icon": "🎺", "colors": ["#b24592", "#f15f79"],
-     "blurb": "Horns, grooves and soul",
-     "style": "soul funk, tight funky live drums, slap bass, wah guitar, punchy horn section, Hammond organ, groovy vintage 70s feel with modern punch",
-     "bpm": 104, "phrase": 32, "form": "song", "vocal_hint": "soulful powerful", "lyric_style": "groovy feel-good lyrics, call and response",
-     "master": {"bass": 1.5, "sub": 1.0, "mud": -1.0, "presence": 1.5, "air": 1.5, "punch": 0.5, "width": 1.1, "lufs": -9.5}},
-    {"id": "lofi", "name": "Lo-Fi", "group": "Band & Chill", "icon": "☕", "colors": ["#a18cd1", "#fbc2eb"],
-     "blurb": "Cosy beats to relax to",
-     "style": "lo-fi hip hop, dusty vinyl crackle, mellow jazzy piano chords, soft lazy boom bap drums, warm tape saturation, deep soft bass, cosy relaxed study vibe",
-     "bpm": 80, "phrase": 32, "form": "chill", "vocal_hint": "soft mellow", "lyric_style": "gentle nostalgic lines, very few words",
-     "master": {"bass": 1.5, "sub": 1.0, "mud": -1.0, "presence": 0.0, "air": -0.5, "punch": 0.35, "width": 1.05, "lufs": -12.0}},
-    {"id": "ambient", "name": "Ambient / Chill", "group": "Band & Chill", "icon": "🌙", "colors": ["#0f2027", "#2c5364"],
-     "blurb": "Floating, calm atmospheres",
-     "style": "ambient chillout, slow evolving pads, soft felt piano, gentle textures, spacious reverb, calm and dreamy, relaxing atmosphere, high-fidelity",
-     "bpm": 70, "phrase": 32, "form": "chill", "vocal_hint": "airy whispered", "lyric_style": "very few words, dreamy",
-     "master": {"bass": 0.5, "sub": 0.5, "mud": -1.0, "presence": 0.0, "air": 1.5, "punch": 0.2, "width": 1.25, "lufs": -13.0}},
-    {"id": "cinematic", "name": "Cinematic", "group": "Band & Chill", "icon": "🎬", "colors": ["#373b44", "#4286f4"],
-     "blurb": "Epic, emotional film score",
-     "style": "epic cinematic orchestral, sweeping strings, powerful brass, thundering taiko drums, emotional piano, huge build to a powerful climax, Hollywood trailer score, high-fidelity",
-     "bpm": 90, "phrase": 32, "form": "chill", "vocal_hint": "choir epic", "lyric_style": "epic emotional, few powerful lines",
-     "master": {"bass": 1.0, "sub": 1.0, "mud": -1.0, "presence": 1.0, "air": 1.5, "punch": 0.4, "width": 1.2, "lufs": -11.0}}
-  ],
-  "phrases": [
-    {"beats": 16, "name": "Every 16 beats", "hint": "4 bars - quick changes"},
-    {"beats": 32, "name": "Every 32 beats", "hint": "8 bars - the classic"},
-    {"beats": 64, "name": "Every 64 beats", "hint": "16 bars - long, hypnotic"}
-  ],
-  "voices": [
-    {"id": "female", "name": "Female", "icon": "👩", "style": "female lead vocal"},
-    {"id": "male", "name": "Male", "icon": "👨", "style": "male lead vocal"},
-    {"id": "duet", "name": "Duet", "icon": "👫", "style": "male and female duet vocals, trading lines and harmonising"},
-    {"id": "none", "name": "No vocals", "icon": "🎼", "style": "instrumental"}
-  ],
-  "moods": [
-    {"id": "happy", "name": "Happy", "icon": "😊", "style": "happy, joyful, bright"},
-    {"id": "emotional", "name": "Emotional", "icon": "🥹", "style": "emotional, heartfelt, bittersweet"},
-    {"id": "dark", "name": "Dark", "icon": "🖤", "style": "dark, moody, brooding"},
-    {"id": "chilled", "name": "Chilled", "icon": "😌", "style": "chilled, relaxed, mellow"},
-    {"id": "energetic", "name": "Energetic", "icon": "⚡", "style": "energetic, high energy, powerful"},
-    {"id": "romantic", "name": "Romantic", "icon": "❤️", "style": "romantic, tender, loving"},
-    {"id": "euphoric", "name": "Euphoric", "icon": "🙌", "style": "euphoric, uplifting, hands-in-the-air"}
-  ],
-  "bass": [
-    {"id": "normal", "name": "Natural", "icon": "🎚️", "hint": "the genre's natural low end"},
-    {"id": "more", "name": "More bass", "icon": "🔊", "hint": "fuller low end"},
-    {"id": "heavy", "name": "Heavy bass", "icon": "💥", "hint": "big and booming"}
-  ],
-  "lengths": [
-    {"id": "short", "name": "Short", "hint": "about 1 minute", "seconds": 60},
-    {"id": "normal", "name": "Radio edit", "hint": "about 3 minutes", "seconds": 180},
-    {"id": "long", "name": "Long", "hint": "about 4½ minutes", "seconds": 270},
-    {"id": "extended", "name": "Extended mix", "hint": "about 6 minutes, DJ-friendly", "seconds": 360}
-  ]
+ "_note": "style = caption sent to the music engine (no BPM/key in it - those go in bpm). form = song structure template. master = automatic mastering defaults (dB, punch 0-1, width 0.6-1.5, lufs target).",
+ "genres": [
+  {
+   "id": "house",
+   "name": "Vocal House",
+   "group": "House",
+   "icon": "🏠",
+   "colors": [
+    "#ff6a3d",
+    "#ffb13d"
+   ],
+   "blurb": "Big commercial club anthem",
+   "style": "An uplifting vocal house club anthem with a steady four-on-the-floor kick, tight claps on the two and four and shuffled offbeat hats. A bouncy rolling bassline and lush stacked chord stabs drive the groove, building through filtered synth risers into a big euphoric drop. Polished, radio-ready Ibiza main room production.",
+   "bpm": 124,
+   "phrase": 32,
+   "form": "club",
+   "vocal_hint": "soulful powerful",
+   "lyric_style": "big singalong hook, short punchy lines, uplifting dancefloor message",
+   "master": {
+    "bass": 2.0,
+    "sub": 1.5,
+    "mud": -1.5,
+    "presence": 1.0,
+    "air": 1.5,
+    "punch": 0.6,
+    "width": 1.1,
+    "lufs": -8.5
+   },
+   "style_tags": "modern vocal house club anthem, punchy four-on-the-floor kick, tight claps, crisp shuffled hi-hats, bouncy rolling bassline, lush stacked chord stabs, uplifting filtered synths, big catchy vocal hook, euphoric build-up and drop, Ibiza main room energy, radio-ready commercial dance production"
+  },
+  {
+   "id": "deep_house",
+   "name": "Deep House",
+   "group": "House",
+   "icon": "🌊",
+   "colors": [
+    "#1e3c72",
+    "#2a9d8f"
+   ],
+   "blurb": "Smooth, warm and late-night",
+   "style": "A smooth late-night deep house track with a soft, steady four-on-the-floor kick, swung hats and rimshots. A warm round sub bassline locks with jazzy minor seventh Rhodes chords, while lush analog pads drift slowly behind. Hypnotic, intimate and sophisticated, with a warm, spacious club mix.",
+   "bpm": 121,
+   "phrase": 32,
+   "form": "club",
+   "vocal_hint": "breathy intimate",
+   "lyric_style": "sparse sensual phrases, a hypnotic repeated hook",
+   "master": {
+    "bass": 1.5,
+    "sub": 1.0,
+    "mud": -1.5,
+    "presence": 0.5,
+    "air": 1.0,
+    "punch": 0.4,
+    "width": 1.15,
+    "lufs": -9.5
+   },
+   "style_tags": "deep house, warm round sub bassline, jazzy minor seventh chords on Rhodes electric piano, soft dusty kick, shuffled swung hi-hats, rimshots, lush analog pads, subtle vinyl warmth, hypnotic late-night groove, intimate and sophisticated, smooth polished club mix"
+  },
+  {
+   "id": "piano_house",
+   "name": "Piano House",
+   "group": "House",
+   "icon": "🎹",
+   "colors": [
+    "#f7971e",
+    "#ffd200"
+   ],
+   "blurb": "Big piano chords, hands in the air",
+   "style": "A euphoric piano house anthem with bright, rhythmic grand piano chord stabs in a classic 90s style over a driving four-on-the-floor kick and a rolling bassline. Uplifting strings and gospel-tinged energy lead into a big hands-in-the-air breakdown and a joyful drop. Polished modern festival club mix.",
+   "bpm": 124,
+   "phrase": 32,
+   "form": "club",
+   "vocal_hint": "powerful soulful diva",
+   "lyric_style": "huge anthemic chorus, gospel-style uplifting lines",
+   "master": {
+    "bass": 2.0,
+    "sub": 1.5,
+    "mud": -1.5,
+    "presence": 1.5,
+    "air": 2.0,
+    "punch": 0.6,
+    "width": 1.15,
+    "lufs": -8.5
+   },
+   "style_tags": "euphoric piano house, bright rhythmic grand piano chord stabs, classic 90s Italo house feel, driving four-on-the-floor kick, rolling bassline, gospel-tinged energy, big hands-in-the-air breakdown, uplifting strings, festival anthem, polished modern club mix"
+  },
+  {
+   "id": "chicago_house",
+   "name": "Chicago House",
+   "group": "House",
+   "icon": "🌆",
+   "colors": [
+    "#8e2de2",
+    "#ff0080"
+   ],
+   "blurb": "Raw, old-school jacking grooves",
+   "style": "A classic Chicago house track with a raw drum machine groove: a punchy 909 kick on every beat, crisp claps and jacking swung hats. A squelchy acid 303 bassline and vintage organ stabs repeat hypnotically. Gritty analog warmth with an old-school warehouse party feel and a punchy mix.",
+   "bpm": 123,
+   "phrase": 32,
+   "form": "club",
+   "vocal_hint": "soulful gospel",
+   "lyric_style": "chanted dancefloor hooks, call and response, repetitive and raw",
+   "master": {
+    "bass": 2.0,
+    "sub": 1.0,
+    "mud": -1.0,
+    "presence": 1.0,
+    "air": 1.0,
+    "punch": 0.7,
+    "width": 1.0,
+    "lufs": -9.0
+   },
+   "style_tags": "classic Chicago house, raw drum machine groove with punchy 909 kick and claps, jacking swung hi-hats, squelchy acid 303 bassline, vintage organ and synth stabs, gritty analog warmth, old-school warehouse party feel, raw but punchy mix"
+  },
+  {
+   "id": "tech_house",
+   "name": "Tech House",
+   "group": "House",
+   "icon": "⚙️",
+   "colors": [
+    "#232526",
+    "#7f8c8d"
+   ],
+   "blurb": "Punchy, groovy, peak-time",
+   "style": "A peak-time tech house groove with a tight punchy kick on every beat and a rolling, groovy offbeat bassline as the main hook. Crisp layered percussion loops and minimal synth stabs keep it hypnotic, building tension into a driving drop. Modern Ibiza club sound with a loud, punchy mix.",
+   "bpm": 126,
+   "phrase": 32,
+   "form": "club",
+   "vocal_hint": "cool spoken-style",
+   "lyric_style": "very few words, a short catchy vocal phrase repeated",
+   "master": {
+    "bass": 2.5,
+    "sub": 2.0,
+    "mud": -2.0,
+    "presence": 1.0,
+    "air": 1.5,
+    "punch": 0.75,
+    "width": 1.0,
+    "lufs": -8.0
+   },
+   "style_tags": "peak-time tech house, punchy tight kick, rolling groovy offbeat bassline, crisp layered percussion loops, swung hi-hats, minimal synth stabs, catchy chopped vocal hook, tension build and drop, modern Ibiza club sound, loud punchy mix"
+  },
+  {
+   "id": "afro_house",
+   "name": "Afro House",
+   "group": "House",
+   "icon": "🥁",
+   "colors": [
+    "#c94b4b",
+    "#f09819"
+   ],
+   "blurb": "Tribal grooves, sunset vibes",
+   "style": "A hypnotic afro house track at a steady club tempo, with a deep four-on-the-floor kick under rolling congas, bongos and shakers. A warm round sub bass and a repeating kalimba and marimba motif carry the melody over lush atmospheric pads. Spiritual and uplifting, like a sunset terrace set, with crisp, warm club production.",
+   "bpm": 122,
+   "phrase": 32,
+   "form": "club",
+   "vocal_hint": "soulful chant, call and response",
+   "lyric_style": "short spiritual chant-like lines, a repeated hook",
+   "master": {
+    "bass": 1.5,
+    "sub": 1.5,
+    "mud": -1.5,
+    "presence": 1.5,
+    "air": 2.0,
+    "punch": 0.5,
+    "width": 1.2,
+    "lufs": -9.0
+   },
+   "style_tags": "afro house, organic tribal percussion, rolling congas and bongos, shakers and djembe, deep hypnotic groove, warm round sub bass, kalimba and marimba melodic motif, lush atmospheric pads, ethnic vocal chants, spiritual and uplifting, sunset terrace vibe, crisp high-end club production"
+  },
+  {
+   "id": "melodic_house",
+   "name": "Melodic House & Techno",
+   "group": "House",
+   "icon": "🌌",
+   "colors": [
+    "#4776e6",
+    "#8e54e9"
+   ],
+   "blurb": "Emotional, cinematic club journey",
+   "style": "A cinematic melodic house and techno track with a deep driving kick and a rolling bassline. Hypnotic arpeggiated synth sequences and an emotional minor-key lead melody evolve over lush pads, through a long tension build into a euphoric release. Wide, polished festival mix.",
+   "bpm": 123,
+   "phrase": 64,
+   "form": "club",
+   "vocal_hint": "ethereal airy",
+   "lyric_style": "few emotional lines, dreamy and atmospheric",
+   "master": {
+    "bass": 1.5,
+    "sub": 1.5,
+    "mud": -1.5,
+    "presence": 1.0,
+    "air": 2.0,
+    "punch": 0.55,
+    "width": 1.25,
+    "lufs": -9.0
+   },
+   "style_tags": "melodic house and techno, driving rolling bassline, hypnotic arpeggiated synth sequences, emotional minor-key lead melody, lush evolving pads, deep punchy kick, long tension build and euphoric release, cinematic festival atmosphere, wide polished modern mix"
+  },
+  {
+   "id": "progressive_house",
+   "name": "Progressive House",
+   "group": "House",
+   "icon": "🌅",
+   "colors": [
+    "#f857a6",
+    "#ff5858"
+   ],
+   "blurb": "Uplifting, emotional festival builds",
+   "style": "An emotional progressive house anthem with a driving kick and rolling bass under an uplifting chord progression. A bright plucky lead synth and lush supersaw pads rise through a long piano breakdown into a soaring build-up and a euphoric festival drop. Big, wide, polished mix.",
+   "bpm": 126,
+   "phrase": 64,
+   "form": "club",
+   "vocal_hint": "emotional soaring",
+   "lyric_style": "uplifting emotional lyrics, big soaring chorus",
+   "master": {
+    "bass": 1.5,
+    "sub": 1.0,
+    "mud": -1.5,
+    "presence": 1.5,
+    "air": 2.0,
+    "punch": 0.6,
+    "width": 1.25,
+    "lufs": -8.5
+   },
+   "style_tags": "progressive house, uplifting emotional chord progression, bright plucky lead synth, lush supersaw pads, driving kick and rolling bass, long emotional breakdown with piano, soaring build-up and euphoric drop, festival sunrise feeling, big wide polished mix"
+  },
+  {
+   "id": "bass_house",
+   "name": "Bass House",
+   "group": "House",
+   "icon": "🔈",
+   "colors": [
+    "#00b09b",
+    "#96c93d"
+   ],
+   "blurb": "Gritty, wobbly bass drops",
+   "style": "A high-energy bass house track with a tight punchy kick and a snappy clap in a swung UK garage groove. A bouncy, rolling bassline with short gritty bass stabs on the offbeat drives the drop, after a tense build-up. Clean, balanced club mix with plenty of room for the vocal on top of the bass.",
+   "bass_words": false,
+   "bpm": 126,
+   "phrase": 32,
+   "form": "club",
+   "vocal_hint": "confident punchy",
+   "lyric_style": "short aggressive vocal hooks, few words",
+   "master": {
+    "bass": 3.0,
+    "sub": 2.5,
+    "mud": -2.0,
+    "presence": 1.0,
+    "air": 1.5,
+    "punch": 0.8,
+    "width": 1.0,
+    "lufs": -7.5
+   },
+   "style_tags": "bass house, bouncy rolling bassline with short gritty bass stabs on the offbeat, tight punchy kick and snappy clap, UK garage swing, crisp hi-hats, high energy build-up and big drop, clean balanced club mix with the vocal clearly on top of the bass"
+  },
+  {
+   "id": "disco",
+   "name": "Nu-Disco",
+   "group": "House",
+   "icon": "🪩",
+   "colors": [
+    "#ee0979",
+    "#ff6a00"
+   ],
+   "blurb": "Funky basslines and glitter",
+   "style": "A funky nu-disco track with a steady four-on-the-floor kick, open hats on the offbeat and a bouncing slap bassline. Chic rhythm guitar, lush disco strings and glittering synths ride a retro 70s groove, with filtered disco loops building into each chorus. Warm, polished French house sheen.",
+   "bpm": 118,
+   "phrase": 32,
+   "form": "club",
+   "vocal_hint": "joyful groovy",
+   "lyric_style": "fun celebratory dancefloor lyrics, singalong chorus",
+   "master": {
+    "bass": 1.5,
+    "sub": 1.0,
+    "mud": -1.0,
+    "presence": 1.5,
+    "air": 2.0,
+    "punch": 0.55,
+    "width": 1.15,
+    "lufs": -9.0
+   },
+   "style_tags": "nu-disco, funky slap bassline, chic rhythm guitar, lush disco string section, four-on-the-floor kick, open hi-hats, glittery synths, filtered disco loops, retro 70s groove with modern French house polish"
+  },
+  {
+   "id": "techno",
+   "name": "Techno",
+   "group": "Techno & Trance",
+   "icon": "🔊",
+   "colors": [
+    "#0f0c29",
+    "#302b63"
+   ],
+   "blurb": "Dark, driving and hypnotic",
+   "style": "A driving peak-time techno track with a pounding kick on every beat and a rumbling sub bass. A hypnotic, repetitive synth sequence and metallic industrial percussion build relentless tension, with acid textures rising through the arrangement. Dark Berlin warehouse atmosphere, loud and powerful mix.",
+   "bpm": 132,
+   "phrase": 64,
+   "form": "club",
+   "vocal_hint": "distant processed",
+   "lyric_style": "a single hypnotic repeated phrase",
+   "master": {
+    "bass": 2.0,
+    "sub": 2.0,
+    "mud": -2.0,
+    "presence": 0.5,
+    "air": 1.0,
+    "punch": 0.75,
+    "width": 1.05,
+    "lufs": -8.0
+   },
+   "style_tags": "peak-time techno, pounding driving kick, rumbling sub bass, hypnotic repetitive synth sequence, industrial metallic percussion, dark warehouse atmosphere, relentless rising tension, acid textures, Berlin club sound, loud powerful mix"
+  },
+  {
+   "id": "trance",
+   "name": "Trance",
+   "group": "Techno & Trance",
+   "icon": "✨",
+   "colors": [
+    "#4facfe",
+    "#00f2fe"
+   ],
+   "blurb": "Euphoric melodies and big builds",
+   "style": "An uplifting trance anthem with a driving kick and a rolling offbeat bassline. A soaring supersaw lead melody and euphoric chord progression are layered with gated pads and arpeggiated synths, building through a long emotional piano breakdown into a massive euphoric drop. Huge, wide main stage mix.",
+   "bpm": 138,
+   "phrase": 64,
+   "form": "club",
+   "vocal_hint": "ethereal soaring",
+   "lyric_style": "emotional euphoric lyrics about light and love",
+   "master": {
+    "bass": 1.5,
+    "sub": 1.0,
+    "mud": -1.5,
+    "presence": 1.5,
+    "air": 2.5,
+    "punch": 0.6,
+    "width": 1.3,
+    "lufs": -8.5
+   },
+   "style_tags": "uplifting trance, soaring supersaw lead melody, rolling offbeat bassline, euphoric emotional chord progression, gated pads, arpeggiated synths, long breakdown with emotional piano, massive build-up and euphoric drop, festival main stage, huge wide mix"
+  },
+  {
+   "id": "big_room",
+   "name": "Festival / Big Room",
+   "group": "Techno & Trance",
+   "icon": "🎆",
+   "colors": [
+    "#fc4a1a",
+    "#f7b733"
+   ],
+   "blurb": "Main stage drops and huge energy",
+   "style": "A festival big room EDM anthem with a massive punchy kick and anthemic chords. An epic build-up with snare rolls and risers explodes into a huge main stage drop led by a bright detuned lead synth. Crowd-pleasing euphoric energy with a loud, wide, polished festival mix.",
+   "bpm": 128,
+   "phrase": 32,
+   "form": "club",
+   "vocal_hint": "anthemic powerful",
+   "lyric_style": "short anthemic chant, hands-up crowd lines",
+   "master": {
+    "bass": 2.0,
+    "sub": 1.5,
+    "mud": -1.5,
+    "presence": 1.5,
+    "air": 2.0,
+    "punch": 0.8,
+    "width": 1.2,
+    "lufs": -7.5
+   },
+   "style_tags": "festival big room EDM, huge main stage drop, massive punchy kick, bright detuned lead synth, epic build-up with snare roll and risers, anthemic chords, crowd-pleasing euphoric energy, loud wide polished festival mix"
+  },
+  {
+   "id": "uk_garage",
+   "name": "UK Garage",
+   "group": "Techno & Trance",
+   "icon": "💿",
+   "colors": [
+    "#00c6ff",
+    "#0072ff"
+   ],
+   "blurb": "Skippy 2-step and bouncy bass",
+   "style": "A UK garage track with a shuffled, skippy 2-step drum groove and a bouncy, wobbly sub bassline. Warm organ stabs and pitched vocal chops add swing and bounce, with a late 90s London club vibe and modern, punchy production.",
+   "bpm": 132,
+   "phrase": 32,
+   "form": "club",
+   "vocal_hint": "smooth R&B",
+   "lyric_style": "romantic catchy hooks, R&B style verses",
+   "master": {
+    "bass": 2.0,
+    "sub": 2.0,
+    "mud": -1.5,
+    "presence": 1.5,
+    "air": 1.5,
+    "punch": 0.6,
+    "width": 1.1,
+    "lufs": -8.5
+   },
+   "style_tags": "UK garage, shuffled skippy 2-step drums, bouncy wobbly sub bassline, chopped pitched vocal samples, warm organ stabs, swung hi-hats, late 90s London club vibe with modern punchy production"
+  },
+  {
+   "id": "dnb",
+   "name": "Drum & Bass",
+   "group": "Techno & Trance",
+   "icon": "⚡",
+   "colors": [
+    "#11998e",
+    "#38ef7d"
+   ],
+   "blurb": "Fast breakbeats, huge bass",
+   "style": "An energetic liquid drum and bass track with fast rolling breakbeats, a crisp snappy snare on the two and four and a deep reese sub bass. Emotional piano chords and atmospheric pads float above the drums, building into a heavy dancefloor drop. Clean, punchy modern mix.",
+   "bpm": 174,
+   "phrase": 64,
+   "form": "club",
+   "vocal_hint": "airy emotional",
+   "lyric_style": "emotional uplifting lyrics, soaring chorus",
+   "master": {
+    "bass": 2.0,
+    "sub": 2.5,
+    "mud": -1.5,
+    "presence": 1.0,
+    "air": 2.0,
+    "punch": 0.7,
+    "width": 1.15,
+    "lufs": -8.0
+   },
+   "style_tags": "drum and bass, fast rolling breakbeats, crisp snappy snare, deep reese sub bass, atmospheric pads, emotional piano chords, energetic build and heavy drop, modern liquid dancefloor drum and bass, clean punchy mix"
+  },
+  {
+   "id": "pop",
+   "name": "Pop",
+   "group": "Pop & Urban",
+   "icon": "🎤",
+   "colors": [
+    "#fc5c7d",
+    "#6a82fb"
+   ],
+   "blurb": "Catchy, polished radio hit",
+   "style": "A modern chart pop song with punchy drums, a deep bass and bright synths and guitars. The verses stay tight and rhythmic, then open into a huge, instantly catchy chorus with layered harmonies. Polished, radio-ready production with a clean modern mix.",
+   "bpm": 112,
+   "phrase": 32,
+   "form": "song",
+   "vocal_hint": "clear catchy",
+   "lyric_style": "relatable story, very catchy repeated chorus",
+   "master": {
+    "bass": 1.5,
+    "sub": 1.0,
+    "mud": -1.5,
+    "presence": 2.0,
+    "air": 2.0,
+    "punch": 0.55,
+    "width": 1.1,
+    "lufs": -9.0
+   },
+   "style_tags": "modern chart pop, instantly catchy hook, punchy drums, deep bass, bright synths and guitars, layered vocal harmonies, polished radio-ready production, huge memorable chorus, clean modern mix"
+  },
+  {
+   "id": "dance_pop",
+   "name": "Commercial Dance",
+   "group": "Pop & Urban",
+   "icon": "💃",
+   "colors": [
+    "#f953c6",
+    "#b91d73"
+   ],
+   "blurb": "Chart dance hit for the radio",
+   "style": "A feel-good commercial dance pop hit with an energetic four-on-the-floor beat, bright house piano and synth chords and a bouncy bassline. Catchy verses build into a big festival-style drop and an instantly memorable chorus. Euphoric, polished chart-topping production.",
+   "bpm": 124,
+   "phrase": 32,
+   "form": "club",
+   "vocal_hint": "bright powerful",
+   "lyric_style": "party, freedom and love, singalong chorus",
+   "master": {
+    "bass": 2.0,
+    "sub": 1.5,
+    "mud": -1.5,
+    "presence": 2.0,
+    "air": 2.0,
+    "punch": 0.65,
+    "width": 1.15,
+    "lufs": -8.0
+   },
+   "style_tags": "commercial dance pop hit, energetic four-on-the-floor beat, bright house piano and synth chords, big festival-style drop, instantly catchy vocal hook, euphoric and feel-good, polished chart-topping production"
+  },
+  {
+   "id": "rnb",
+   "name": "R&B",
+   "group": "Pop & Urban",
+   "icon": "💜",
+   "colors": [
+    "#614385",
+    "#516395"
+   ],
+   "blurb": "Smooth vocals and silky grooves",
+   "style": "A smooth contemporary R&B track with a laid-back, unhurried groove, a warm deep 808 sub bass and lush electric piano chords. Silky layered vocal harmonies and ad-libs swell in the chorus. Intimate and sensual, with polished modern production.",
+   "bpm": 90,
+   "phrase": 32,
+   "form": "song",
+   "vocal_hint": "silky soulful runs",
+   "lyric_style": "romantic intimate emotional lyrics",
+   "master": {
+    "bass": 2.0,
+    "sub": 2.0,
+    "mud": -1.5,
+    "presence": 1.5,
+    "air": 2.0,
+    "punch": 0.5,
+    "width": 1.1,
+    "lufs": -9.5
+   },
+   "style_tags": "contemporary R&B, smooth laid-back groove, warm deep 808 sub bass, crisp trap hi-hats, lush electric piano chords, silky layered vocal harmonies and ad-libs, intimate and sensual, polished modern production"
+  },
+  {
+   "id": "hiphop",
+   "name": "Hip-Hop",
+   "group": "Pop & Urban",
+   "icon": "🎧",
+   "colors": [
+    "#141e30",
+    "#243b55"
+   ],
+   "blurb": "Hard-hitting beats and flow",
+   "style": "A modern hip hop track with hard-hitting punchy drums and a deep booming 808 bass under a dark melodic sample. Confident, rhythmic rap verses lead into a catchy sung hook. Loud, polished, modern mix.",
+   "bpm": 92,
+   "phrase": 64,
+   "form": "rap",
+   "vocal_hint": "confident rap",
+   "lyric_style": "rap verses with internal rhyme and rhythm, catchy sung hook",
+   "master": {
+    "bass": 2.5,
+    "sub": 3.0,
+    "mud": -2.0,
+    "presence": 1.5,
+    "air": 1.5,
+    "punch": 0.65,
+    "width": 1.0,
+    "lufs": -8.5
+   },
+   "style_tags": "modern hip hop, hard-hitting punchy drums, deep booming 808 bass, crisp hi-hat rolls, dark melodic sample, confident rhythmic rap flow, catchy sung hook, loud polished mix"
+  },
+  {
+   "id": "afrobeats",
+   "name": "Afrobeats",
+   "group": "Afro & Island",
+   "icon": "🌍",
+   "colors": [
+    "#f12711",
+    "#f5af19"
+   ],
+   "blurb": "Sunny, rhythmic and joyful",
+   "style": "A joyful afrobeats song with a bouncy, syncopated groove of afro percussion, log drums and shakers. Warm guitar riffs and a smooth deep bass carry a sunny melody, with a catchy vocal hook and ad-libs in the chorus. Modern Lagos pop production, polished and warm.",
+   "bpm": 104,
+   "phrase": 32,
+   "form": "song",
+   "vocal_hint": "smooth melodic",
+   "lyric_style": "joyful romantic lyrics, catchy repeated hook",
+   "master": {
+    "bass": 2.0,
+    "sub": 1.5,
+    "mud": -1.5,
+    "presence": 1.5,
+    "air": 2.0,
+    "punch": 0.55,
+    "width": 1.15,
+    "lufs": -9.0
+   },
+   "style_tags": "afrobeats, bouncy syncopated afro percussion, log drums, shakers, warm guitar riffs, smooth deep bass, joyful sunny melody, catchy vocal hook with ad-libs, modern Lagos pop production, polished and warm"
+  },
+  {
+   "id": "amapiano",
+   "name": "Amapiano",
+   "group": "Afro & Island",
+   "icon": "🪘",
+   "colors": [
+    "#ff9966",
+    "#ff5e62"
+   ],
+   "blurb": "Log drums and deep grooves",
+   "style": "A laid-back amapiano groove with a deep, bouncing log drum bass, shakers and rimshots over a steady, unhurried kick. Jazzy soulful piano chords and warm pads float on top, with smooth vocal chants in a South African township dance groove. Polished modern production.",
+   "bpm": 112,
+   "phrase": 32,
+   "form": "club",
+   "vocal_hint": "smooth soulful",
+   "lyric_style": "laid-back repeated hooks, call and response",
+   "master": {
+    "bass": 2.5,
+    "sub": 2.5,
+    "mud": -1.5,
+    "presence": 1.0,
+    "air": 1.5,
+    "punch": 0.5,
+    "width": 1.15,
+    "lufs": -9.0
+   },
+   "style_tags": "amapiano, deep bouncing log drum bass, jazzy soulful piano chords, shakers and rimshots, laid-back groovy percussion, warm pads, smooth vocal chants, South African township dance groove, polished modern production"
+  },
+  {
+   "id": "reggae",
+   "name": "Reggae",
+   "group": "Afro & Island",
+   "icon": "🌴",
+   "colors": [
+    "#56ab2f",
+    "#f7b733"
+   ],
+   "blurb": "Laid-back offbeat island vibes",
+   "style": "A laid-back roots reggae song at a slow, relaxed tempo with a patient one-drop drum groove: the kick and snare land together on the third beat, with sparse rimshots and plenty of space. A deep, round, melodic bassline carries the hook, while dry offbeat guitar skanks and a bubbling organ answer on the upbeats, with warm horn stabs. Warm analog live-band mix, sunny and unhurried.",
+   "bpm": 76,
+   "phrase": 32,
+   "form": "song",
+   "vocal_hint": "warm laid-back",
+   "lyric_style": "positive uplifting lyrics, peace and love, sunny vibes",
+   "master": {
+    "bass": 2.5,
+    "sub": 2.0,
+    "mud": -1.5,
+    "presence": 1.5,
+    "air": 1.0,
+    "punch": 0.45,
+    "width": 1.05,
+    "lufs": -10.0
+   },
+   "style_tags": "roots reggae, offbeat skank guitar, deep heavy dub bassline, one drop drum rhythm, organ bubble, warm horns, laid-back sunny Jamaican groove, warm analog production with modern clarity"
+  },
+  {
+   "id": "dancehall",
+   "name": "Dancehall",
+   "group": "Afro & Island",
+   "icon": "🔥",
+   "colors": [
+    "#e44d26",
+    "#f16529"
+   ],
+   "blurb": "Bouncy riddims and energy",
+   "style": "A modern dancehall track with a bouncy digital riddim, syncopated punchy drums and a heavy deep bass. A catchy synth hook repeats over the groove, with an energetic Caribbean party vibe. Loud, polished production.",
+   "bpm": 98,
+   "phrase": 32,
+   "form": "song",
+   "vocal_hint": "energetic rhythmic",
+   "lyric_style": "party lyrics, catchy rhythmic hook",
+   "master": {
+    "bass": 2.5,
+    "sub": 2.0,
+    "mud": -1.5,
+    "presence": 1.5,
+    "air": 1.5,
+    "punch": 0.6,
+    "width": 1.05,
+    "lufs": -8.5
+   },
+   "style_tags": "modern dancehall, bouncy digital riddim, heavy deep bass, syncopated punchy drums, catchy synth hook, energetic Caribbean party vibe, loud polished production"
+  },
+  {
+   "id": "rock",
+   "name": "Rock",
+   "group": "Band & Chill",
+   "icon": "🎸",
+   "colors": [
+    "#cb2d3e",
+    "#ef473a"
+   ],
+   "blurb": "Guitars, drums and attitude",
+   "style": "A modern rock song with powerful live drums, a solid bass guitar and driving distorted electric guitars. Tight, punchy verses build into an energetic, anthemic chorus with raw band energy. Big, polished studio production.",
+   "bpm": 128,
+   "phrase": 32,
+   "form": "song",
+   "vocal_hint": "gritty powerful",
+   "lyric_style": "passionate rebellious lyrics, anthemic chorus",
+   "master": {
+    "bass": 1.0,
+    "sub": 0.5,
+    "mud": -2.0,
+    "presence": 1.5,
+    "air": 1.5,
+    "punch": 0.6,
+    "width": 1.1,
+    "lufs": -9.0
+   },
+   "style_tags": "modern rock, driving distorted electric guitars, powerful live drums, solid bass guitar, energetic anthemic chorus, raw band energy, big polished studio production"
+  },
+  {
+   "id": "indie",
+   "name": "Indie",
+   "group": "Band & Chill",
+   "icon": "🌻",
+   "colors": [
+    "#ffafbd",
+    "#ffc3a0"
+   ],
+   "blurb": "Jangly guitars and heart",
+   "style": "An indie pop rock song with jangly chorus-drenched guitars, upbeat live drums and a melodic bass line. Dreamy reverb and a heartfelt, nostalgic feel run through warm, natural indie production.",
+   "bpm": 118,
+   "phrase": 32,
+   "form": "song",
+   "vocal_hint": "honest heartfelt",
+   "lyric_style": "personal poetic nostalgic lyrics",
+   "master": {
+    "bass": 1.0,
+    "sub": 0.5,
+    "mud": -1.5,
+    "presence": 1.0,
+    "air": 1.5,
+    "punch": 0.45,
+    "width": 1.15,
+    "lufs": -10.0
+   },
+   "style_tags": "indie pop rock, jangly chorus guitars, upbeat live drums, melodic bass, dreamy reverb, heartfelt and nostalgic, warm indie production"
+  },
+  {
+   "id": "acoustic",
+   "name": "Acoustic",
+   "group": "Band & Chill",
+   "icon": "🪕",
+   "colors": [
+    "#d1913c",
+    "#ffd194"
+   ],
+   "blurb": "Just guitar, voice and feeling",
+   "style": "An intimate acoustic singer-songwriter song with warm fingerpicked acoustic guitar, gentle piano and soft percussion. A natural, close, high-fidelity recording with lots of space around the voice.",
+   "bpm": 96,
+   "phrase": 32,
+   "form": "song",
+   "vocal_hint": "gentle intimate",
+   "lyric_style": "storytelling, honest and emotional",
+   "master": {
+    "bass": 0.5,
+    "sub": 0.0,
+    "mud": -1.0,
+    "presence": 1.0,
+    "air": 1.5,
+    "punch": 0.3,
+    "width": 1.05,
+    "lufs": -12.0
+   },
+   "style_tags": "acoustic singer-songwriter, warm fingerpicked acoustic guitar, gentle piano, soft percussion, intimate natural recording, high-fidelity"
+  },
+  {
+   "id": "soul_funk",
+   "name": "Soul / Funk",
+   "group": "Band & Chill",
+   "icon": "🎺",
+   "colors": [
+    "#b24592",
+    "#f15f79"
+   ],
+   "blurb": "Horns, grooves and soul",
+   "style": "A soul funk track with tight, funky live drums, a popping slap bass and wah guitar. A punchy horn section and Hammond organ trade riffs over a groovy vintage 70s feel with modern punch.",
+   "bpm": 104,
+   "phrase": 32,
+   "form": "song",
+   "vocal_hint": "soulful powerful",
+   "lyric_style": "groovy feel-good lyrics, call and response",
+   "master": {
+    "bass": 1.5,
+    "sub": 1.0,
+    "mud": -1.0,
+    "presence": 1.5,
+    "air": 1.5,
+    "punch": 0.5,
+    "width": 1.1,
+    "lufs": -9.5
+   },
+   "style_tags": "soul funk, tight funky live drums, slap bass, wah guitar, punchy horn section, Hammond organ, groovy vintage 70s feel with modern punch"
+  },
+  {
+   "id": "lofi",
+   "name": "Lo-Fi",
+   "group": "Band & Chill",
+   "icon": "☕",
+   "colors": [
+    "#a18cd1",
+    "#fbc2eb"
+   ],
+   "blurb": "Cosy beats to relax to",
+   "style": "A mellow lo-fi hip hop beat at a slow, lazy tempo with soft boom bap drums and dusty vinyl crackle. Jazzy piano chords and a deep soft bass sit under warm tape saturation. Cosy, relaxed study vibe.",
+   "bpm": 80,
+   "phrase": 32,
+   "form": "chill",
+   "vocal_hint": "soft mellow",
+   "lyric_style": "gentle nostalgic lines, very few words",
+   "master": {
+    "bass": 1.5,
+    "sub": 1.0,
+    "mud": -1.0,
+    "presence": 0.0,
+    "air": -0.5,
+    "punch": 0.35,
+    "width": 1.05,
+    "lufs": -12.0
+   },
+   "style_tags": "lo-fi hip hop, dusty vinyl crackle, mellow jazzy piano chords, soft lazy boom bap drums, warm tape saturation, deep soft bass, cosy relaxed study vibe"
+  },
+  {
+   "id": "ambient",
+   "name": "Ambient / Chill",
+   "group": "Band & Chill",
+   "icon": "🌙",
+   "colors": [
+    "#0f2027",
+    "#2c5364"
+   ],
+   "blurb": "Floating, calm atmospheres",
+   "style": "A calm ambient chillout piece with slow evolving pads, soft felt piano and gentle textures in a spacious reverb. Dreamy, relaxing and high-fidelity.",
+   "bpm": 70,
+   "phrase": 32,
+   "form": "chill",
+   "vocal_hint": "airy whispered",
+   "lyric_style": "very few words, dreamy",
+   "master": {
+    "bass": 0.5,
+    "sub": 0.5,
+    "mud": -1.0,
+    "presence": 0.0,
+    "air": 1.5,
+    "punch": 0.2,
+    "width": 1.25,
+    "lufs": -13.0
+   },
+   "style_tags": "ambient chillout, slow evolving pads, soft felt piano, gentle textures, spacious reverb, calm and dreamy, relaxing atmosphere, high-fidelity"
+  },
+  {
+   "id": "cinematic",
+   "name": "Cinematic",
+   "group": "Band & Chill",
+   "icon": "🎬",
+   "colors": [
+    "#373b44",
+    "#4286f4"
+   ],
+   "blurb": "Epic, emotional film score",
+   "style": "An epic cinematic orchestral piece with sweeping strings, powerful brass and thundering taiko drums. An emotional piano theme grows into a huge build and a powerful climax, like a Hollywood trailer score. High-fidelity orchestral recording.",
+   "bpm": 90,
+   "phrase": 32,
+   "form": "chill",
+   "vocal_hint": "choir epic",
+   "lyric_style": "epic emotional, few powerful lines",
+   "master": {
+    "bass": 1.0,
+    "sub": 1.0,
+    "mud": -1.0,
+    "presence": 1.0,
+    "air": 1.5,
+    "punch": 0.4,
+    "width": 1.2,
+    "lufs": -11.0
+   },
+   "style_tags": "epic cinematic orchestral, sweeping strings, powerful brass, thundering taiko drums, emotional piano, huge build to a powerful climax, Hollywood trailer score, high-fidelity"
+  }
+ ],
+ "phrases": [
+  {
+   "beats": 16,
+   "name": "Every 16 beats",
+   "hint": "4 bars - quick changes"
+  },
+  {
+   "beats": 32,
+   "name": "Every 32 beats",
+   "hint": "8 bars - the classic"
+  },
+  {
+   "beats": 64,
+   "name": "Every 64 beats",
+   "hint": "16 bars - long, hypnotic"
+  }
+ ],
+ "voices": [
+  {
+   "id": "female",
+   "name": "Female",
+   "icon": "👩",
+   "style": "female lead vocal"
+  },
+  {
+   "id": "male",
+   "name": "Male",
+   "icon": "👨",
+   "style": "male lead vocal"
+  },
+  {
+   "id": "duet",
+   "name": "Duet",
+   "icon": "👫",
+   "style": "male and female duet vocals, trading lines and harmonising"
+  },
+  {
+   "id": "none",
+   "name": "No vocals",
+   "icon": "🎼",
+   "style": "instrumental"
+  }
+ ],
+ "moods": [
+  {
+   "id": "happy",
+   "name": "Happy",
+   "icon": "😊",
+   "style": "happy, joyful, bright"
+  },
+  {
+   "id": "emotional",
+   "name": "Emotional",
+   "icon": "🥹",
+   "style": "emotional, heartfelt, bittersweet"
+  },
+  {
+   "id": "dark",
+   "name": "Dark",
+   "icon": "🖤",
+   "style": "dark, moody, brooding"
+  },
+  {
+   "id": "chilled",
+   "name": "Chilled",
+   "icon": "😌",
+   "style": "chilled, relaxed, mellow"
+  },
+  {
+   "id": "energetic",
+   "name": "Energetic",
+   "icon": "⚡",
+   "style": "energetic, high energy, powerful"
+  },
+  {
+   "id": "romantic",
+   "name": "Romantic",
+   "icon": "❤️",
+   "style": "romantic, tender, loving"
+  },
+  {
+   "id": "euphoric",
+   "name": "Euphoric",
+   "icon": "🙌",
+   "style": "euphoric, uplifting, hands-in-the-air"
+  }
+ ],
+ "bass": [
+  {
+   "id": "normal",
+   "name": "Natural",
+   "icon": "🎚️",
+   "hint": "the genre's natural low end"
+  },
+  {
+   "id": "more",
+   "name": "More bass",
+   "icon": "🔊",
+   "hint": "fuller low end"
+  },
+  {
+   "id": "heavy",
+   "name": "Heavy bass",
+   "icon": "💥",
+   "hint": "big and booming"
+  }
+ ],
+ "lengths": [
+  {
+   "id": "short",
+   "name": "Short",
+   "hint": "about 1 minute",
+   "seconds": 60
+  },
+  {
+   "id": "normal",
+   "name": "Radio edit",
+   "hint": "about 3 minutes",
+   "seconds": 180
+  },
+  {
+   "id": "long",
+   "name": "Long",
+   "hint": "about 4½ minutes",
+   "seconds": 270
+  },
+  {
+   "id": "extended",
+   "name": "Extended mix",
+   "hint": "about 6 minutes, DJ-friendly",
+   "seconds": 360
+  }
+ ]
 }

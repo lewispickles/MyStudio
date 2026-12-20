@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+- **Listen to every take and pick your favourite.** When the studio records more than one take, it now keeps them all. Play each one under the song, and "Use this one" makes any take your song (download, mastering and stems all follow it). It no longer stops after the first clear take, so you always get the number of takes you asked for.
+- **👍 / 👎 that the studio learns from.** Rate any take or song. The studio measures every take (how clearly the words come through, how loud the vocal sits, how rushed the drums feel, how busy the hi-hats are, how much bass there is) and learns which of those you like. Its picks follow your taste more and more as ratings come in. It also learns, per style, which of its two ways of describing the music to the engine you rate higher.
+- **Steadier grooves, especially Reggae.** Every style is now described to the music engine in a short paragraph, the way the engine's own training examples are written, instead of a list of tags. In side-by-side tests on Reggae, the drums stopped rushing at double speed and the vocals came through more clearly. Reggae now spells out a slow, patient one-drop with plenty of space.
+- The studio page always loads its newest version after an update (no stale copy left in the browser).
+
 ## 1.1.0
 
 - **Lyrics that stick to your idea.** A new lyricist writes the words: a local writing model (Qwen3-4B, about 8 GB, downloaded once). The music engine's built-in songwriter used to drift away from the idea; in tests the chorus was about the idea 0 out of 16 times, and now it's 14 out of 16. Lyrics use the details you give, everyday words and fewer clichés, and the title comes from the song.

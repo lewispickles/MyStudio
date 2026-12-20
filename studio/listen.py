@@ -33,12 +33,14 @@ def sung_words(lyrics: str) -> str:
     return " ".join(l for l in (lyrics or "").splitlines() if l.strip() and not l.strip().startswith("["))
 
 
-def vocals_16k(data: np.ndarray, sr: int) -> np.ndarray:
-    """Lead vocal as 16 kHz mono."""
+def vocals_16k(data: np.ndarray, sr: int, vocals: np.ndarray | None = None) -> np.ndarray:
+    """Lead vocal as 16 kHz mono (pass `vocals` if it has already been separated)."""
     import julius
     import torch
     import stems
-    voc = torch.from_numpy(stems.vocals(data, sr).mean(axis=1))
+    if vocals is None:
+        vocals = stems.vocals(data, sr)
+    voc = torch.from_numpy(np.ascontiguousarray(np.asarray(vocals, dtype=np.float32).mean(axis=1)))
     return julius.resample_frac(voc, sr, 16000).numpy().astype(np.float32)
 
 
@@ -64,8 +66,8 @@ def word_accuracy(heard: str, lyrics: str) -> float:
     return max(0.0, 1.0 - jiwer.wer(ref, _norm(heard) or "x"))
 
 
-def clarity(data: np.ndarray, sr: int, lyrics: str) -> tuple[float, str]:
-    heard = transcribe(vocals_16k(data, sr))
+def clarity(data: np.ndarray, sr: int, lyrics: str, vocals: np.ndarray | None = None) -> tuple[float, str]:
+    heard = transcribe(vocals_16k(data, sr, vocals))
     return word_accuracy(heard, lyrics), heard
 
 

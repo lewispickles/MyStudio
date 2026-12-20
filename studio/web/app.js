@@ -29,6 +29,7 @@ const IDEAS = [
 
 // ------------------------------------------------------------------ setup
 async function init() {
+  loadLearning();
   state.presets = await api("/api/presets");
   renderGenres("All");
   renderChips("#voiceChips", state.presets.voices, "voice", v => `${v.icon} ${v.name}`);
@@ -137,7 +138,7 @@ function bindEvents() {
   const audio = $("#audio");
   $("#plPlay").onclick = () => audio.paused ? audio.play() : audio.pause();
   audio.onplay = audio.onpause = () => { const p = audio.paused ? "▶" : "❚❚"; $("#plPlay").textContent = p;
-    $$("[data-play]").forEach(b => b.textContent = (!audio.paused && b.dataset.play === state.current?.id) ? "❚❚" : "▶"); };
+    $$("[data-play]").forEach(b => b.textContent = (!audio.paused && b.dataset.play === state.current?.id && !state.take) ? "❚❚" : "▶"); updateTakeButtons(); };
   audio.ontimeupdate = drawAllWaves;
   $("#plWave").onclick = e => seekFrom(e, $("#plWave"));
   window.addEventListener("resize", drawAllWaves);
@@ -348,6 +349,7 @@ function songCard(song) {
         <button class="ghost small fav ${song.favourite ? "on" : ""}" data-fav="${esc(song.id)}">${song.favourite ? "♥" : "♡"} Favourite</button>
         <button class="ghost small" data-new>✏️ New song</button>
       </div>
+      ${takesPanel(song)}
       ${song.lyrics ? `<div class="song-lyrics">${esc(song.lyrics)}</div>` : ""}
     </div>
   </div>`;
@@ -388,14 +390,17 @@ function bindSongButtons(root) {
   root.onclick = async e => {
     const t = e.target.closest("button, canvas"); if (!t) return;
     const find = id => state.songs.find(s => s.id === id);
-    if (t.dataset.play) { const s = find(t.dataset.play); if (state.current?.id === s.id) { const a = $("#audio"); a.paused ? a.play() : a.pause(); } else playSong(s); }
-    else if (t.dataset.wave) { const s = find(t.dataset.wave); if (state.current?.id !== s.id) playSong(s); else seekFrom(e, t); }
+    if (t.dataset.play) { const s = find(t.dataset.play); if (state.current?.id === s.id && !state.take) { const a = $("#audio"); a.paused ? a.play() : a.pause(); } else playSong(s); }
+    else if (t.dataset.wave) { const s = find(t.dataset.wave); if (state.current?.id !== s.id || state.take) playSong(s); else seekFrom(e, t); }
     else if (t.dataset.fav) {
       const s = await api(`/api/songs/${enc(t.dataset.fav)}/favourite`, { method: "POST" });
       Object.assign(find(s.id), s);
       $$(`[data-fav="${CSS.escape(s.id)}"]`).forEach(b => { b.classList.toggle("on", s.favourite); b.innerHTML = `${s.favourite ? "♥" : "♡"}${b.closest(".lib-actions") ? "" : " Favourite"}`; });
       if (state.favOnly) renderLibrary();
     }
+    else if (t.dataset.take) { const s = find(t.dataset.song); if (isPlayingTake(s, +t.dataset.take)) { const a = $("#audio"); a.paused ? a.play() : a.pause(); } else playSong(s, +t.dataset.take); }
+    else if (t.dataset.rate) rateTake(find(t.dataset.song), +t.dataset.n, +t.dataset.rate);
+    else if (t.dataset.use) useTake(find(t.dataset.song), +t.dataset.use, t);
     else if (t.dataset.again) anotherVersion(find(t.dataset.again));
     else if (t.dataset.boost) boostSong(t);
     else if (t.dataset.master) openMaster(t.dataset.master);
@@ -473,19 +478,25 @@ function toggleDetail(id) {
           <button class="ghost small" data-again="${esc(s.id)}">🔁 Another version</button>
           ${boostButtons(s)}
         </div>
+        ${takesPanel(s)}
       </div>
     </div>`);
+  requestAnimationFrame(drawAllWaves);
 }
 
 // ------------------------------------------------------------------ player & waves
-function playSong(song) {
+function playSong(song, take) {
   const a = $("#audio");
+  const main = !take || take === (song.take || 1);
   state.current = song;
-  a.src = `/api/songs/${enc(song.id)}/file/mp3?v=${enc(song.updated || "")}`;
+  state.take = main ? null : take;
+  a.src = main ? `/api/songs/${enc(song.id)}/file/mp3?v=${enc(song.updated || "")}`
+               : `/api/songs/${enc(song.id)}/take/${take}?v=${enc(song.updated || "")}`;
   a.play().catch(() => {});
   $("#player").classList.remove("hidden");
   $("#plTitle").textContent = song.title;
-  $("#plSub").textContent = `${song.genre} · ${song.voice}`;
+  $("#plSub").textContent = `${song.genre} · ${song.voice}${(song.take_list || []).length > 1 ? ` · Take ${take || song.take || 1}` : ""}`;
+  updateTakeButtons();
   $$(".lib-row").forEach(r => r.classList.toggle("playing", r.dataset.row === song.id));
   drawAllWaves();
 }
@@ -519,9 +530,11 @@ function drawAllWaves() {
   const prog = a.duration ? a.currentTime / a.duration : 0;
   $$("canvas[data-wave]").forEach(cv => {
     const s = state.songs.find(x => x.id === cv.dataset.wave);
-    if (s?.peaks) drawWave(cv, s.peaks, state.current?.id === s.id ? prog : 0);
+    if (s?.peaks) drawWave(cv, s.peaks, state.current?.id === s.id && !state.take ? prog : 0);
   });
-  if (state.current?.peaks) drawWave($("#plWave"), state.current.peaks, prog);
+  const tk = state.take && (state.current?.take_list || []).find(t => t.n === state.take);
+  const plPeaks = tk?.peaks || state.current?.peaks;
+  if (plPeaks) drawWave($("#plWave"), plPeaks, prog);
   $("#plTime").textContent = `${fmtTime(a.currentTime)} / ${fmtTime(a.duration || state.current?.seconds || 0)}`;
 }
 
@@ -590,6 +603,84 @@ async function waitForRestart() {
 // ------------------------------------------------------------------ utils
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 function enc(s) { return encodeURIComponent(s); }
+function takesPanel(song) {
+  const list = song.take_list || [{ n: song.take || 1, rating: 0 }];
+  const chosen = song.take || list[0].n;
+  const rateBtns = t => `
+      <button class="ghost small thumb ${t.rating > 0 ? "on" : ""}" data-rate="${t.rating > 0 ? 0 : 1}" data-n="${t.n}" data-song="${esc(song.id)}" title="Sounds good">👍</button>
+      <button class="ghost small thumb ${t.rating < 0 ? "on" : ""}" data-rate="${t.rating < 0 ? 0 : -1}" data-n="${t.n}" data-song="${esc(song.id)}" title="Doesn't sound good">👎</button>`;
+  if (list.length < 2) {
+    return `<div class="takes rate-only"><span class="muted small">How does it sound?</span>${rateBtns(list[0])}</div>`;
+  }
+  return `<div class="takes" data-takes="${esc(song.id)}">
+    <div class="takes-head"><b>Takes</b><span class="muted small">Listen to each one. Your 👍 / 👎 teach the studio what you like.</span></div>
+    ${list.map(t => `
+    <div class="take-row ${t.n === chosen ? "chosen" : ""}">
+      <button class="take-play" data-take="${t.n}" data-song="${esc(song.id)}" title="Play take ${t.n}">▶</button>
+      <span class="take-name">Take ${t.n}${t.n === chosen ? ` <em>· in your song</em>` : ""}</span>
+      ${t.clarity != null ? `<span class="muted small" title="Share of the lyrics heard clearly">🎤 ${Math.round(t.clarity * 100)}%</span>` : ""}
+      <span class="take-tools">${rateBtns(t)}
+      ${t.n === chosen ? "" : `<button class="ghost small" data-use="${t.n}" data-song="${esc(song.id)}" title="Make this take your song (MP3, WAV, mastering and stems all use it)">Use this one</button>`}</span>
+    </div>`).join("")}
+  </div>`;
+}
+
+function isPlayingTake(song, n) {
+  if (state.current?.id !== song?.id) return false;
+  return (state.take || state.current.take || 1) === n;
+}
+
+function updateTakeButtons() {
+  const a = $("#audio");
+  $$("[data-take]").forEach(b => {
+    const s = state.songs.find(x => x.id === b.dataset.song);
+    b.textContent = isPlayingTake(s, +b.dataset.take) && !a.paused ? "❚❚" : "▶";
+  });
+}
+
+function replaceSong(s) {
+  const i = state.songs.findIndex(x => x.id === s.id);
+  if (i >= 0) state.songs[i] = s; else state.songs.unshift(s);
+  if (state.current?.id === s.id) state.current = s;
+  const card = $("#result .song-card");
+  if (card && $("#result").querySelector(`[data-play="${CSS.escape(s.id)}"]`)) {
+    $("#result").innerHTML = songCard(s);
+    bindSongButtons($("#result"));
+  }
+  const detail = $(`[data-row="${CSS.escape(s.id)}"] .lib-detail`);
+  if (detail) { detail.remove(); toggleDetail(s.id); }
+  requestAnimationFrame(drawAllWaves);
+  updateTakeButtons();
+}
+
+async function rateTake(song, n, rating) {
+  try {
+    const s = await api(`/api/songs/${enc(song.id)}/rate`, { method: "POST", body: { take: n, rating } });
+    replaceSong(s);
+    if (rating) toast(rating > 0 ? "👍 Noted — the studio will lean towards takes like this" : "👎 Noted — the studio will steer away from takes like this");
+    loadLearning();
+  } catch (e) { toast(e.message); }
+}
+
+async function useTake(song, n, btn) {
+  btn.disabled = true; btn.textContent = "Mastering…";
+  try {
+    const s = await api(`/api/songs/${enc(song.id)}/take/${n}/use`, { method: "POST" });
+    replaceSong(s);
+    playSong(s);
+    toast(`Take ${n} is now your song`);
+  } catch (e) { toast(e.message); btn.disabled = false; btn.textContent = "Use this one"; }
+}
+
+async function loadLearning() {
+  try {
+    const l = await api("/api/learning");
+    const el = $("#learnNote");
+    if (!el) return;
+    el.textContent = l.ratings ? `🧠 Learned from ${l.ratings} rating${l.ratings === 1 ? "" : "s"}. ${l.notes.join(" ")}` : l.notes.join(" ");
+  } catch { /* not important */ }
+}
+
 function clarityNote(song) {
   if (song.clarity == null || !(song.takes > 1)) return "";
   return ` · <span title="The studio recorded ${song.takes} takes and kept the one that sang your lyrics most clearly (${Math.round(song.clarity * 100)}% of words heard exactly)">🎤 best of ${song.takes} takes</span>`;

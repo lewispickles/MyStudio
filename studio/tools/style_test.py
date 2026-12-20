@@ -48,6 +48,33 @@ def call(path, body=None):
     return json.loads(urllib.request.urlopen(req, timeout=30).read())
 
 
+def rhythm(x, sr, bpm):
+    """How busy the drums are: kick/bass pulse at double the set tempo (feels rushed), and hi-hat hits per beat."""
+    from scipy.signal import stft, find_peaks
+    m = x.mean(1)[int(10 * sr):]
+    f, _, z = stft(m, sr, nperseg=2048, noverlap=2048 - 512)
+    s = np.abs(z)
+    hop = 512 / sr
+
+    def env(lo, hi):
+        sel = (f >= lo) & (f < hi)
+        fl = np.maximum(0, np.diff(np.log1p(s[sel]), axis=1)).sum(0)
+        return fl - fl.mean()
+
+    def ac_at(e, period_s):
+        ac = np.correlate(e, e, "full")[len(e) - 1:]
+        lag = int(round(period_s / hop))
+        return ac[max(1, lag - 1):lag + 2].max() / ac[0]
+
+    beat = 60.0 / bpm
+    kick = env(30, 150)
+    double = ac_at(kick, beat / 2) / max(1e-6, ac_at(kick, beat))
+    hh = env(6000, 16000)
+    pk, _ = find_peaks(hh, height=np.percentile(hh, 90), distance=2)
+    per_beat = len(pk) / (len(hh) * hop) * beat
+    return float(double), float(per_beat)
+
+
 def vocal_vs_music(x, sr):
     v = stems.vocals(x, sr)
     rest = x - v
@@ -63,10 +90,12 @@ def vocal_vs_music(x, sr):
 
 styles = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 takes = int(sys.argv[2]) if len(sys.argv) > 2 else 3
+GENRE = sys.argv[3] if len(sys.argv) > 3 else "bass_house"
+BPM = int(sys.argv[4]) if len(sys.argv) > 4 else 126
 songs_dir = None
 for name, style in styles.items():
     for k in range(takes):
-        job = call("/api/make", {"idea": "test", "genre": "bass_house", "voice": "female", "length": "short",
+        job = call("/api/make", {"idea": "test", "genre": GENRE, "bpm": BPM, "voice": "female", "length": "short",
                                  "lyrics": LYRICS, "style": style, "title": f"style test {name} {k + 1}",
                                  "takes": 1, "bass": "normal", "seed": 500 + k})["job"]
         while True:
@@ -78,10 +107,12 @@ for name, style in styles.items():
             print(json.dumps({"style": name, "take": k + 1, "error": st.get("error")}), flush=True)
             continue
         song = st["song"]
-        folder = Path(r"D:/MyStudioTest/My Songs") / song["id"]
+        folder = Path(__file__).resolve().parents[2] / "My Songs" / song["id"]
         x, sr = sf.read(str(folder / "_original.flac"), always_2d=True)
         med, worst = vocal_vs_music(x, sr)
         acc, _ = listen.clarity(x, sr, LYRICS)
-        print(json.dumps({"style": name, "take": k + 1, "vocal_vs_music_db": round(med, 1),
+        dbl, hats = rhythm(x, sr, BPM)
+        print(json.dumps({"style": name, "take": k + 1, "double_time": round(dbl, 2), "hats_per_beat": round(hats, 1),
+                          "vocal_vs_music_db": round(med, 1),
                           "most_buried_db": round(worst, 1), "words_clear": round(acc, 2), "id": song["id"]}),
               flush=True)

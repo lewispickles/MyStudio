@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import engine_bridge as eb  # noqa: E402  (sets up environment before torch loads)
+import learning  # noqa: E402
 import listen  # noqa: E402
 import songwriter  # noqa: E402
 import stems  # noqa: E402
@@ -90,16 +91,68 @@ def phrase_words(phrase: int) -> str:
 STYLE_LIMIT = 510  # the engine reads at most ~512 characters of description
 
 
+BASS_SENTENCE = {
+    "more": "The bassline is deep and warm, with a strong low end.",
+    "heavy": "The low end is heavy, with a booming deep sub bass.",
+}
+
+
+def _sentence(s: str) -> str:
+    s = s.strip().rstrip(".")
+    return (s[:1].upper() + s[1:] + ".") if s else ""
+
+
+def _fit(parts: list[tuple[int, str]]) -> str:
+    """Join (priority, text) parts in order; drop the least important (highest number) until it fits."""
+    parts = [p for p in parts if p[1]]
+    while True:
+        text = " ".join(p[1] for p in parts) if parts else ""
+        if len(text) <= STYLE_LIMIT or len(parts) <= 2:
+            break
+        parts.remove(max(parts, key=lambda p: p[0]))
+    if len(text) > STYLE_LIMIT:
+        text = text[:STYLE_LIMIT].rsplit(" ", 1)[0]
+    return text
+
+
 def build_style(genre: dict, voice: dict, mood: dict | None, extra: str = "",
+                bass_level: str = "normal", phrase: int | None = None, variant: str = "caption") -> str:
+    """The description the music engine follows.
+
+    "caption": a short paragraph in the same style as the engine's own training captions
+    (tested better: steadier tempo feel and clearer vocals than a list of tags).
+    "tags": the older comma-separated list, kept as an alternative the studio can learn from.
+    """
+    if variant == "tags":
+        return _build_tags(genre, voice, mood, extra, bass_level, phrase)
+    if voice["id"] == "none":
+        vocal = "Instrumental, with no vocals."
+    elif voice["id"] == "duet":
+        vocal = "Male and female lead vocals trade lines and harmonise, clear and upfront in the mix."
+    else:
+        hint = genre.get("vocal_hint", "").strip()
+        who = voice["style"].replace("lead vocal", "").strip()
+        vocal = f"A {hint + ' ' if hint else ''}{who} lead vocal sings clearly on the beat, upfront in the mix."
+    mood_txt = ""
+    if mood:
+        words = [w.strip() for w in mood["style"].split(",") if w.strip()]
+        mood_txt = "The mood is " + (", ".join(words[:-1]) + " and " + words[-1] if len(words) > 1 else words[0]) + "."
+    bass = BASS_SENTENCE.get(bass_level, "") if genre.get("bass_words", True) else ""
+    club = (f"Sections change every {max(1, int(phrase or genre.get('phrase', 32)) // 4)} bars, DJ-friendly."
+            if genre.get("form") == "club" else "")
+    return _fit([(0, _sentence(genre["style"])), (0, vocal), (1, _sentence(extra) if extra else ""),
+                 (2, mood_txt), (3, bass), (4, club), (5, "Professionally mixed and mastered.")])
+
+
+def _build_tags(genre: dict, voice: dict, mood: dict | None, extra: str = "",
                 bass_level: str = "normal", phrase: int | None = None) -> str:
-    """Most important first; if it's too long, the least important extras are dropped
-    (never cut mid-word)."""
+    """Most important first; if it's too long, the least important extras are dropped."""
     vocal = ("instrumental, no vocals" if voice["id"] == "none"
              else f'{genre.get("vocal_hint", "")} {voice["style"]}'.strip())
-    must = [genre["style"], vocal]
+    must = [genre.get("style_tags") or genre["style"], vocal]
     optional = [  # (priority, text) - lower number survives longer
         (1, extra.strip() if extra else ""),
-        (2, master.style_words(bass_level) if genre.get("bass_words", True) else ""),  # some styles are all bass already
+        (2, master.style_words(bass_level) if genre.get("bass_words", True) else ""),
         (3, mood["style"] if mood else ""),
         (4, "professionally mixed and mastered"),
         (5, phrase_words(phrase or genre.get("phrase", 32)) if genre.get("form") == "club" else ""),
@@ -289,7 +342,8 @@ def write_song_text(idea: str, genre: dict, voice: dict, mood: dict | None, lang
     instrumental = voice["id"] == "none"
     lang = LANG_NAMES.get(language, "English")
     form = genre.get("form", "song")
-    style = build_style(genre, voice, mood, bass_level=bass_level, phrase=phrase)
+    style = build_style(genre, voice, mood, bass_level=bass_level, phrase=phrase,
+                        variant=learning.choose_variant(genre["id"]))
     if instrumental:
         return {"lyrics": "", "style": style, "title": guess_title(idea, ""), "key": ""}
 
@@ -453,7 +507,8 @@ def _run_job(job_id: str) -> None:
                         break
             raise RuntimeError(str(last_err))
 
-        best = None  # (clarity, path, seed)
+        bpm = float(req.get("bpm") or genre.get("bpm") or 120)
+        all_takes: list[dict] = []  # every take is kept, so you can listen to (and rate) them all
         cur["takes"] = takes
         for n in range(takes):
             cur["n"] = n
@@ -461,33 +516,32 @@ def _run_job(job_id: str) -> None:
             job.update(stage="Recording the music…" if takes == 1 else f"Recording take {n + 1} of {takes}…")
             path = record(take_seed)
             done_takes.append(path)
+            info = {"n": n + 1, "path": path, "seed": take_seed, "clarity": None, "vocals": None,
+                    "features": {}, "score": 0.5}
+            all_takes.append(info)
             if takes == 1:
-                best = (None, path, take_seed)
                 break
             job.update(stage=f"Listening to take {n + 1}…")
             try:
                 import soundfile as sf
                 data, sr = sf.read(path, always_2d=True)
-                clarity, _heard = listen.clarity(data, sr, lyrics)
-                print(f"[studio] take {n + 1}: vocals {clarity:.0%} clear")
+                info["vocals"] = stems.vocals(data, sr)
+                info["clarity"], _heard = listen.clarity(data, sr, lyrics, vocals=info["vocals"])
+                info["features"] = learning.measure(data, sr, bpm, info["vocals"], info["clarity"])
+                info["score"] = learning.take_score(info["features"])
+                print(f"[studio] take {n + 1}: vocals {info['clarity']:.0%} clear, "
+                      f"your-taste score {info['score']:.2f}")
             except Exception as e:  # noqa: BLE001  (listening is a bonus; never lose a song over it)
                 print(f"[studio] couldn't listen to take {n + 1}: {e}")
-                clarity = None
-            if best is None or (clarity or 0) > (best[0] or 0):
-                if best:
-                    Path(best[1]).unlink(missing_ok=True)
-                best = (clarity, path, take_seed)
-            else:
-                Path(path).unlink(missing_ok=True)
-            if clarity is None or clarity >= 0.85:
-                break  # clear enough (or can't tell) - no need for more takes
-        clarity, path, seed = best
+                break
+        best = max(all_takes, key=lambda t: t["score"])
 
         job.update(stage="Saving your song…", progress=0.99)
-        song = _save_song(path, title=title, genre=genre, voice=voice, mood=mood,
+        song = _save_song(best["path"], title=title, genre=genre, voice=voice, mood=mood,
                           length=length, idea=req.get("idea", ""), style=style, lyrics=lyrics or "",
-                          seed=seed, request=req, bass_level=req.get("bass") or "normal",
-                          clarity=clarity, takes=len(done_takes))
+                          seed=best["seed"], request=req, bass_level=req.get("bass") or "normal",
+                          clarity=best["clarity"], takes=len(done_takes), all_takes=all_takes,
+                          chosen=best["n"], variant=_style_variant(style, genre, voice, mood, req))
         job.update(state="done", progress=1.0, stage="Done!", song=song,
                    took=round(time.time() - job["started"], 1))
         _learn_speed(float(length["seconds"]), (time.time() - job["started"]) / len(done_takes))
@@ -531,7 +585,8 @@ def _song_dir(song_id: str) -> Path:
 
 def _save_song(wav_path: str | None, *, title, genre, voice, mood, length, idea, style, lyrics, seed,
                request, bass_level: str = "normal", audio=None, clarity: float | None = None,
-               takes: int = 1) -> dict:
+               takes: int = 1, all_takes: list[dict] | None = None, chosen: int = 1,
+               variant: str | None = None) -> dict:
     """Save a finished song. Either moves the engine's file (wav_path) or writes `audio` (data, sr)."""
     import soundfile as sf
     stamp = datetime.now().strftime("%Y-%m-%d %H%M%S")
@@ -554,8 +609,36 @@ def _save_song(wav_path: str | None, *, title, genre, voice, mood, length, idea,
     except Exception:
         traceback.print_exc()
     settings = master.auto_settings(genre, bass_level, data, sr)
-    vocals = _vocals_for(folder, data, sr, bool((lyrics or "").strip()) and voice.get("id") != "none")
+    sung = bool((lyrics or "").strip()) and voice.get("id") != "none"
+    mine = next((t for t in all_takes or [] if t["n"] == chosen), None)
+    if mine is not None and mine.get("vocals") is not None:
+        try:
+            sf.write(str(folder / "_vocals.flac"), mine["vocals"], sr, subtype="PCM_16")
+        except Exception:
+            traceback.print_exc()
+    vocals = _vocals_for(folder, data, sr, sung)
     wav_name, mp3_name, peaks, report, seconds = _render(folder, slug(title), data, sr, settings, vocals)
+    bpm = float(request.get("bpm") or genre.get("bpm") or 120)
+    take_list = []
+    if mine is not None and mine.get("features"):
+        features = mine["features"]
+    else:
+        try:
+            features = learning.measure(data, sr, bpm, vocals, clarity)
+        except Exception:
+            features = {}
+    take_list.append({"n": chosen, "seed": seed, "clarity": clarity, "features": features, "rating": 0,
+                      "peaks": peaks})
+    for t in all_takes or []:
+        if t["n"] == chosen:
+            continue
+        try:
+            take_list.append(_keep_take(folder, t, genre, bass_level))
+        except Exception:  # noqa: BLE001  (a spare take is never worth losing the song over)
+            traceback.print_exc()
+        finally:
+            Path(t["path"]).unlink(missing_ok=True)
+    take_list.sort(key=lambda t: t["n"])
     meta = {
         "id": song_id, "title": title, "genre": genre["name"], "genre_id": genre["id"],
         "voice": voice["name"], "voice_id": voice["id"], "mood": mood["name"] if mood else "",
@@ -568,11 +651,40 @@ def _save_song(wav_path: str | None, *, title, genre, voice, mood, length, idea,
         "lufs": report.get("lufs_after"), "lufs_original": report.get("lufs_before"),
         "request": {k: v for k, v in request.items() if k not in ("remix_file",)},
         "clarity": round(clarity, 3) if clarity is not None else None, "takes": takes,
+        "take": chosen, "take_list": take_list, "style_variant": variant,
     }
     (folder / "song.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     if lyrics:
         (folder / "lyrics.txt").write_text(f"{title}\n\n{lyrics}\n", encoding="utf-8")
     return meta
+
+
+def _keep_take(folder: Path, t: dict, genre: dict, bass_level: str) -> dict:
+    """Store a take that wasn't picked: its raw recording, its vocal, and a mastered MP3 to listen to."""
+    import soundfile as sf
+    d = folder / "_takes"
+    d.mkdir(exist_ok=True)
+    data, sr = sf.read(t["path"], always_2d=True)
+    sf.write(str(d / f"take{t['n']}.flac"), data, sr, subtype="PCM_24")
+    if t.get("vocals") is not None:
+        sf.write(str(d / f"take{t['n']}_vocals.flac"), t["vocals"], sr, subtype="PCM_16")
+    out, _ = master.master(data, sr, master.auto_settings(genre, bass_level, data, sr), vocals=t.get("vocals"))
+    sf.write(str(d / f"take{t['n']}.mp3"), out, sr, format="MP3")
+    return {"n": t["n"], "seed": t["seed"], "clarity": t["clarity"], "features": t["features"], "rating": 0,
+            "peaks": _peaks(out)}
+
+
+def _style_variant(style: str, genre: dict, voice: dict, mood: dict | None, req: dict) -> str:
+    """Which way the style was described ("caption" or "tags"), or "custom" if you wrote your own."""
+    phrase = int(req.get("phrase") or genre.get("phrase", 32))
+    for v in ("caption", "tags"):
+        try:
+            if style == build_style(genre, voice, mood, bass_level=req.get("bass") or "normal",
+                                    phrase=phrase, variant=v):
+                return v
+        except Exception:
+            pass
+    return "custom"
 
 
 def _vocals_for(folder: Path, data, sr: int, sung: bool):
@@ -955,6 +1067,101 @@ def delete(song_id: str):
     return {"ok": True}
 
 
+@app.get("/api/songs/{song_id}/take/{n}")
+def take_audio(song_id: str, n: int):
+    """Listen to one take of a song."""
+    folder = _song_dir(song_id)
+    m = _load_meta(folder)
+    if n == m.get("take", 1):
+        return song_file(song_id, "mp3")
+    path = folder / "_takes" / f"take{int(n)}.mp3"
+    if not path.exists():
+        raise HTTPException(404, "That take wasn't kept.")
+    return FileResponse(path, media_type="audio/mpeg")
+
+
+@app.post("/api/songs/{song_id}/rate")
+def rate_take(song_id: str, body: dict):
+    """👍 (1), 👎 (-1) or neither (0) for one take. The studio learns from these."""
+    folder = _song_dir(song_id)
+    m = _load_meta(folder)
+    rating = int(body.get("rating") or 0)
+    if rating not in (-1, 0, 1):
+        raise HTTPException(400, "Rating must be up, down or none.")
+    n = int(body.get("take") or m.get("take", 1))
+    tl = m.get("take_list") or [{"n": m.get("take", 1), "seed": m.get("seed"), "clarity": m.get("clarity"),
+                                  "features": {}, "rating": 0, "peaks": m.get("peaks")}]
+    t = next((x for x in tl if x["n"] == n), None)
+    if t is None:
+        raise HTTPException(404, "Take not found")
+    if not t.get("features") and n == m.get("take", 1):  # older songs: measure on first rating
+        try:
+            data, sr = _original_audio(folder, m)
+            sung = bool((m.get("lyrics") or "").strip()) and m.get("voice_id") != "none"
+            vocals = _vocals_for(folder, data, sr, sung)
+            bpm = float((m.get("request") or {}).get("bpm") or _genre_for(m).get("bpm") or 120)
+            t["features"] = learning.measure(data, sr, bpm, vocals, m.get("clarity"))
+        except Exception:
+            traceback.print_exc()
+    t["rating"] = rating
+    m["take_list"] = tl
+    m.setdefault("take", n)
+    learning.record(m["id"], n, m.get("genre_id", ""), m.get("style_variant"), t.get("features"), rating)
+    (folder / "song.json").write_text(json.dumps(m, indent=2), encoding="utf-8")
+    return m
+
+
+@app.post("/api/songs/{song_id}/take/{n}/use")
+def use_take(song_id: str, n: int):
+    """Make another take the song: it gets mastered and becomes the MP3/WAV you download."""
+    import shutil
+    import soundfile as sf
+    folder = _song_dir(song_id)
+    m = _load_meta(folder)
+    cur = m.get("take", 1)
+    if n == cur:
+        return m
+    d = folder / "_takes"
+    raw = d / f"take{n}.flac"
+    if not raw.exists():
+        raise HTTPException(404, "That take wasn't kept.")
+    with _master_lock:
+        # the current song becomes a spare take
+        orig = folder / "_original.flac"
+        if orig.exists():
+            orig.replace(d / f"take{cur}.flac")
+        if (folder / "_vocals.flac").exists():
+            (folder / "_vocals.flac").replace(d / f"take{cur}_vocals.flac")
+        if m.get("mp3") and (folder / m["mp3"]).exists():
+            shutil.copyfile(folder / m["mp3"], d / f"take{cur}.mp3")
+        # ...and the chosen take becomes the song
+        raw.replace(orig)
+        if (d / f"take{n}_vocals.flac").exists():
+            (d / f"take{n}_vocals.flac").replace(folder / "_vocals.flac")
+        (d / f"take{n}.mp3").unlink(missing_ok=True)
+        for stale in (folder / "_original_preview.mp3",):
+            stale.unlink(missing_ok=True)
+        shutil.rmtree(_stems_dir(folder), ignore_errors=True)  # stems were of the old take
+        data, sr = sf.read(str(orig), always_2d=True)
+        settings = master.auto_settings(_genre_for(m), m.get("bass", "normal"), data, sr)
+        sung = bool((m.get("lyrics") or "").strip()) and m.get("voice_id") != "none"
+        vocals = _vocals_for(folder, data, sr, sung)
+        base = Path(m["wav"]).stem
+        wav_name, mp3_name, peaks, report, seconds = _render(folder, base, data, sr, settings, vocals)
+    t = next((x for x in m.get("take_list", []) if x["n"] == n), {})
+    m.update(wav=wav_name, mp3=mp3_name, peaks=peaks, mastered=True, master=report.get("settings", settings),
+             master_mode="auto", lufs=report.get("lufs_after"), lufs_original=report.get("lufs_before"),
+             take=n, seed=t.get("seed", m.get("seed")), clarity=t.get("clarity"), seconds=seconds,
+             updated=datetime.now().isoformat(timespec="seconds"))
+    (folder / "song.json").write_text(json.dumps(m, indent=2), encoding="utf-8")
+    return m
+
+
+@app.get("/api/learning")
+def learning_summary():
+    return learning.summary()
+
+
 @app.get("/api/songs/{song_id}/file/{kind}")
 def song_file(song_id: str, kind: str, download: int = 0):
     folder = _song_dir(song_id)
@@ -1091,7 +1298,16 @@ def quit_app(request: Request):
     return {"ok": True}
 
 
-app.mount("/", StaticFiles(directory=str(STUDIO / "web"), html=True), name="web")
+class _FreshStatic(StaticFiles):
+    """The page's own files: browsers must check for a newer copy (so updates show up straight away)."""
+
+    def file_response(self, *args, **kwargs):
+        resp = super().file_response(*args, **kwargs)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
+app.mount("/", _FreshStatic(directory=str(STUDIO / "web"), html=True), name="web")
 
 
 def _load_engine():
