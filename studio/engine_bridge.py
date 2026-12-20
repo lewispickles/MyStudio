@@ -279,24 +279,12 @@ class Engine:
         target = ENGINE / "checkpoints" / name
         self.download.update(state="working", progress=0.0, error="")
 
-        def size(p: Path) -> int:
-            return sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) if p.exists() else 0
-
         def run():
             try:
-                from huggingface_hub import HfApi, snapshot_download
-                info = HfApi().model_info(f"ACE-Step/{name}", files_metadata=True)
-                total = sum((s.size or 0) for s in info.siblings) or 1
-                stop = threading.Event()
-
-                def watch():
-                    while not stop.wait(2):
-                        self.download["progress"] = min(0.99, size(target) / total)
-                threading.Thread(target=watch, daemon=True).start()
-                try:
-                    snapshot_download(f"ACE-Step/{name}", local_dir=str(target))
-                finally:
-                    stop.set()
+                sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))
+                import fetch  # progress + resumes by itself if the connection drops
+                fetch.fetch(f"ACE-Step/{name}", target,
+                            on_progress=lambda done, total, _speed: self.download.update(progress=min(0.99, done / total)))
                 (target / ".studio_complete").write_text("ok", encoding="utf-8")
                 self.download.update(state="done", progress=1.0)
             except Exception as e:  # noqa: BLE001

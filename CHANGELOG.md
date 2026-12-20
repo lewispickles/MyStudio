@@ -2,7 +2,10 @@
 
 ## 1.3.1
 
-- Fixed: on a fresh install, setup could stop at "Checking the music models" with a red HuggingFace error before downloading anything. The model download now runs normally.
+- **Fixed:** on a fresh install, setup could stop at "Checking the music models" with a red error before anything downloaded.
+- **Progress bars while installing.** An overall "Step X of 9" bar sits at the top of the setup window. Each model download shows its own bar with how much is done, the speed and the time left. The big graphics-card download shows pip's progress bar too.
+- **Downloads survive a dropped connection.** Model downloads resume from where they stopped and retry by themselves, waiting a little longer each time. If the connection stays down, re-running the installer (or fix-it.bat) carries on where it left off instead of starting again. Package downloads also retry more patiently.
+- The Best-quality model download inside the studio resumes and retries the same way.
 
 ## 1.3.0
 

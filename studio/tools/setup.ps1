@@ -34,15 +34,33 @@ $env:PIP_DISABLE_PIP_VERSION_CHECK = "1"
 $env:PYTHONIOENCODING = "utf-8"
 
 function Say($msg) { Write-Host ""; Write-Host "  >> $msg" -ForegroundColor Cyan }
-function Run-Logged([string]$Label, [scriptblock]$Block) {
-  # Run a Python step whose progress goes to stderr. Windows PowerShell would treat every stderr
-  # line as a fatal error under "Stop", so relax that here and judge success by the exit code.
-  $old = $ErrorActionPreference; $ErrorActionPreference = "Continue"
-  try { & $Block | ForEach-Object { "$_" } | Select-String -Pattern "complete|Downloading|already|rror" | ForEach-Object { "     $_" } }
-  finally { $ErrorActionPreference = $old }
-  if ($LASTEXITCODE -ne 0) { throw "Downloading the $Label failed. Check your internet connection and run fix-it.bat again." }
+$StepsTotal = 9
+function Step([int]$n, [string]$what) {
+  # the overall bar at the top of this window
+  Write-Progress -Id 1 -Activity "Setting up My Music Studio" -Status "Step $n of ${StepsTotal}: $what" `
+    -PercentComplete ([int](($n - 1) * 100 / $StepsTotal))
 }
-function Pip { & $Py -m pip install -q @args; if ($LASTEXITCODE -ne 0) { throw "A download failed. Check your internet connection and try again." } }
+function Fetch([string]$Repo, [string]$Dir, [string]$Label, [string[]]$Allow = @(), [switch]$Optional) {
+  # model downloads with a progress bar; resumes by itself if the connection drops
+  $a = @((Join-Path $PSScriptRoot "fetch.py"), $Repo, $Dir, "--label", $Label)
+  if ($Allow.Count) { $a += "--allow"; $a += $Allow }
+  & $Py @a
+  if ($LASTEXITCODE -ne 0) {
+    if ($Optional) { Write-Host "     Skipped the $Label for now - it will be fetched next time." ; return }
+    throw "Downloading the $Label didn't finish. Check the internet connection and run the installer (or fix-it.bat) again - it carries on from where it stopped."
+  }
+}
+function Pip {
+  # shows what's being fetched and installed (not the hundreds of "already there" lines)
+  & $Py -m pip install --retries 10 --timeout 60 --progress-bar off --disable-pip-version-check @args |
+    ForEach-Object { if ("$_" -match '^(Collecting|Downloading|Installing collected|Successfully installed)') { "     $_" } }
+  if ($LASTEXITCODE -ne 0) { throw "A download failed. Check your internet connection and try again." }
+}
+function PipBig {
+  # big downloads (graphics card support): pip's own progress bar
+  & $Py -m pip install --retries 10 --timeout 60 --progress-bar on --disable-pip-version-check @args
+  if ($LASTEXITCODE -ne 0) { throw "A download failed. Check your internet connection and try again." }
+}
 
 New-Item -ItemType Directory -Force $Runtime, (Join-Path $Root "My Songs") | Out-Null
 try { Start-Transcript -Path (Join-Path $Runtime "install.log") -Force | Out-Null } catch {}
@@ -68,10 +86,12 @@ if ($Gpu -eq "auto") {
 }
 $GpuName = if ($found.mode -eq $Gpu) { $found.gpu } else { $Gpu }
 $ModeName = if ($Gpu -eq "nvidia") { "NVIDIA" } else { "AMD" }
+Step 1 "Checking your graphics card"
 Say "Setting up for $ModeName Mode ($GpuName)"
 @{ mode = $Gpu; gpu = $GpuName; set_up = (Get-Date -Format "yyyy-MM-dd HH:mm") } | ConvertTo-Json | Set-Content -Encoding utf8 $GpuFile
 
 # 1. Tools
+Step 2 "Getting the installer tool"
 if (-not (Test-Path $Uv)) {
   Say "Getting the installer tool..."
   $zip = Join-Path $env:TEMP "uv-studio.zip"
@@ -82,6 +102,7 @@ if (-not (Test-Path $Uv)) {
 }
 
 # 2. Music engine code (a fixed, tested version - no Git needed)
+Step 3 "Getting the music engine"
 if (-not (Test-Path (Join-Path $Engine "acestep"))) {
   Say "Downloading the music engine..."
   $zip = Join-Path $env:TEMP "acestep-$EngineCommit.zip"
@@ -98,6 +119,7 @@ if (-not (Test-Path (Join-Path $Engine "acestep"))) {
 }
 
 # 3. Python environment
+Step 4 "Setting up Python"
 if ($Rebuild -and (Test-Path $Venv)) { Say "Rebuilding from scratch..."; Remove-Item -Recurse -Force $Venv }
 if (-not (Test-Path $Py)) {
   Say "Setting up Python..."
@@ -108,6 +130,7 @@ if (-not (Test-Path $Py)) {
 }
 
 # 4. Graphics card support + PyTorch for the chosen card
+Step 5 "Graphics card support (a few GB)"
 $tv = ""
 # read the installed version without importing torch (importing prints harmless warnings that
 # PowerShell would treat as an error)
@@ -120,10 +143,10 @@ if ("$tv" -notmatch $want) {
   }
   if ($Gpu -eq "nvidia") {
     Say "Installing NVIDIA graphics card support (a few GB, please wait)..."
-    Pip torch==2.7.1+cu128 torchaudio==2.7.1+cu128 torchvision==0.22.1+cu128 --index-url https://download.pytorch.org/whl/cu128
+    PipBig torch==2.7.1+cu128 torchaudio==2.7.1+cu128 torchvision==0.22.1+cu128 --index-url https://download.pytorch.org/whl/cu128
   } else {
     Say "Installing AMD graphics card support (a few GB, please wait)..."
-    Pip "$Rocm/rocm_sdk_core-7.2.1-py3-none-win_amd64.whl" "$Rocm/rocm_sdk_devel-7.2.1-py3-none-win_amd64.whl" `
+    PipBig "$Rocm/rocm_sdk_core-7.2.1-py3-none-win_amd64.whl" "$Rocm/rocm_sdk_devel-7.2.1-py3-none-win_amd64.whl" `
         "$Rocm/rocm_sdk_libraries_custom-7.2.1-py3-none-win_amd64.whl" "$Rocm/rocm-7.2.1.tar.gz" `
         "$Rocm/torch-2.9.1%2Brocm7.2.1-cp312-cp312-win_amd64.whl" "$Rocm/torchaudio-2.9.1%2Brocm7.2.1-cp312-cp312-win_amd64.whl" `
         "$Rocm/torchvision-0.24.1%2Brocm7.2.1-cp312-cp312-win_amd64.whl"
@@ -131,7 +154,8 @@ if ("$tv" -notmatch $want) {
 }
 
 # 5. Engine libraries
-Say "Checking the studio's building blocks..."
+Step 6 "The studio's building blocks"
+Say "Checking the studio's building blocks (a few minutes the first time)..."
 if ($Gpu -eq "nvidia") {
   # the engine's own list, minus the PyTorch lines (installed above) so they can't be swapped out
   $req = Join-Path $Runtime "requirements-nvidia.txt"
@@ -144,16 +168,23 @@ Pip "vector-quantize-pytorch==1.27.20" "pywavelets>=1.9.0" "pytorch-wavelets>=1.
 Push-Location $Engine; Pip --no-deps -e .; Pop-Location
 
 # 6. Models
-Say "Checking the music models (about 25 GB the first time - this can take a while)..."
-Push-Location $Engine
-Run-Logged "music models" { & $Py -m acestep.model_downloader 2>&1 }
-Run-Logged "large music model" { & $Py -m acestep.model_downloader --model acestep-v15-xl-turbo --skip-main 2>&1 }
-Pop-Location
+Step 7 "Downloading the music models (about 30 GB the first time)"
+Say "Downloading the music models (about 30 GB the first time - this can take a while)..."
+$Ckpt = Join-Path $Engine "checkpoints"
+Write-Host "     1 of 3: music engine (10 GB)"
+Fetch "ACE-Step/Ace-Step1.5" $Ckpt "music models"
+Write-Host "     2 of 3: large music model (20 GB)"
+Fetch "ACE-Step/acestep-v15-xl-turbo" (Join-Path $Ckpt "acestep-v15-xl-turbo") "large music model"
+Write-Host "     3 of 3: lyricist (8 GB)"
+Fetch "Qwen/Qwen3-4B-Instruct-2507" (Join-Path $Ckpt "songwriter-qwen3-4b") "lyricist" `
+  -Allow "*.json", "*.safetensors", "*.txt", "tokenizer*", "LICENSE" -Optional
+Write-Host "     Getting the stem separator and the vocal checker..."
 & $Py -c "import sys; sys.path.insert(0, r'$Root\studio'); import engine_bridge, stems; stems._load(); print('     Stem separator ready.')" | ForEach-Object { "$_" }
 & $Py (Join-Path $Root "studio\listen.py") --prepare | ForEach-Object { "     $_" }
-& $Py -c "import sys; sys.path.insert(0, r'$Root\studio'); import engine_bridge, songwriter; songwriter.available() or songwriter.download(); print('     Lyricist ready.' if songwriter.available() else '     Lyricist missing - the studio will use its built-in songwriter.')" | ForEach-Object { "$_" }
+& $Py -c "import sys; sys.path.insert(0, r'$Root\studio'); import engine_bridge, songwriter; print('     Lyricist ready.' if songwriter.available() else '     Lyricist missing - the studio will use its built-in songwriter.')" | ForEach-Object { "$_" }
 
 # 7. Health check
+Step 8 "Testing your graphics card"
 Say "Testing your graphics card..."
 & $Py -c "import torch; assert torch.cuda.is_available(); print('     Found:', torch.cuda.get_device_name(0))" | ForEach-Object { "$_" }
 if ($LASTEXITCODE -ne 0) {
@@ -162,6 +193,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # 8. One-time tune-up for this exact graphics card (skipped once done, unless the card changes or -Retune)
+Step 9 "Tuning the studio for your graphics card (a few minutes, once)"
 Say "Tuning the studio for your graphics card..."
 $tuneArgs = @((Join-Path $Root "studio\tools\autotune.py"))
 if ($Retune) { $tuneArgs += "--force" }
@@ -174,6 +206,7 @@ if (-not $NoShortcut) {
   & (Join-Path $PSScriptRoot "make_shortcut.ps1")
 }
 
+Write-Progress -Id 1 -Activity "Setting up My Music Studio" -Completed
 try { Stop-Transcript | Out-Null } catch {}
 Write-Host ""
 Write-Host "  All done! The studio is ready in $ModeName Mode." -ForegroundColor Green
