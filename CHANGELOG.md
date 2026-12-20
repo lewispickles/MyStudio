@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1
+
+- Fixed: on a fresh install, setup could stop at "Checking the music models" with a red HuggingFace error before downloading anything. The model download now runs normally.
+
 ## 1.3.0
 
 - **Best quality option.** A new "Sound quality" choice: **Fast** (as before) or **Best**, which uses ACE-Step's full model (50 steps instead of 8) for richer detail. It needs a one-time download (about 19 GB, or 5 GB on smaller cards) and takes roughly twice as long. In a side-by-side test with the same lyrics and seed, Best sang more of the words clearly (reggae 83% → 95%, house 68% → 71%) and put the vocal about 4 dB further forward.

@@ -34,6 +34,14 @@ $env:PIP_DISABLE_PIP_VERSION_CHECK = "1"
 $env:PYTHONIOENCODING = "utf-8"
 
 function Say($msg) { Write-Host ""; Write-Host "  >> $msg" -ForegroundColor Cyan }
+function Run-Logged([string]$Label, [scriptblock]$Block) {
+  # Run a Python step whose progress goes to stderr. Windows PowerShell would treat every stderr
+  # line as a fatal error under "Stop", so relax that here and judge success by the exit code.
+  $old = $ErrorActionPreference; $ErrorActionPreference = "Continue"
+  try { & $Block | ForEach-Object { "$_" } | Select-String -Pattern "complete|Downloading|already|rror" | ForEach-Object { "     $_" } }
+  finally { $ErrorActionPreference = $old }
+  if ($LASTEXITCODE -ne 0) { throw "Downloading the $Label failed. Check your internet connection and run fix-it.bat again." }
+}
 function Pip { & $Py -m pip install -q @args; if ($LASTEXITCODE -ne 0) { throw "A download failed. Check your internet connection and try again." } }
 
 New-Item -ItemType Directory -Force $Runtime, (Join-Path $Root "My Songs") | Out-Null
@@ -138,8 +146,8 @@ Push-Location $Engine; Pip --no-deps -e .; Pop-Location
 # 6. Models
 Say "Checking the music models (about 25 GB the first time - this can take a while)..."
 Push-Location $Engine
-& $Py -m acestep.model_downloader 2>&1 | Select-String -Pattern "complete|Downloading|already" | ForEach-Object { "     $_" }
-& $Py -m acestep.model_downloader --model acestep-v15-xl-turbo --skip-main 2>&1 | Select-String -Pattern "complete|Downloading|already" | ForEach-Object { "     $_" }
+Run-Logged "music models" { & $Py -m acestep.model_downloader 2>&1 }
+Run-Logged "large music model" { & $Py -m acestep.model_downloader --model acestep-v15-xl-turbo --skip-main 2>&1 }
 Pop-Location
 & $Py -c "import sys; sys.path.insert(0, r'$Root\studio'); import engine_bridge, stems; stems._load(); print('     Stem separator ready.')" | ForEach-Object { "$_" }
 & $Py (Join-Path $Root "studio\listen.py") --prepare | ForEach-Object { "     $_" }
