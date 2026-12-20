@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
 - **Best quality option.** A new "Sound quality" choice: **Fast** (as before) or **Best**, which uses ACE-Step's full model (50 steps instead of 8) for richer detail. It needs a one-time download (about 19 GB, or 5 GB on smaller cards) and takes roughly twice as long. In a side-by-side test with the same lyrics and seed, Best sang more of the words clearly (reggae 83% → 95%, house 68% → 71%) and put the vocal about 4 dB further forward.
 - **Sound like this song.** Under More options you can pick a track with the feel you're after, and the studio borrows its sound (instruments, groove and mix) without copying the tune or the words.
