@@ -617,10 +617,10 @@ function takesPanel(song) {
     ${list.map(t => `
     <div class="take-row ${t.n === chosen ? "chosen" : ""}">
       <button class="take-play" data-take="${t.n}" data-song="${esc(song.id)}" title="Play take ${t.n}">▶</button>
-      <span class="take-name">Take ${t.n}${t.n === chosen ? ` <em>· in your song</em>` : ""}</span>
+      <span class="take-name">Take ${t.n}${t.n === chosen ? ` <em>· chosen</em>` : ""}</span>
       ${t.clarity != null ? `<span class="muted small" title="Share of the lyrics heard clearly">🎤 ${Math.round(t.clarity * 100)}%</span>` : ""}
       <span class="take-tools">${rateBtns(t)}
-      ${t.n === chosen ? "" : `<button class="ghost small" data-use="${t.n}" data-song="${esc(song.id)}" title="Make this take your song (MP3, WAV, mastering and stems all use it)">Use this one</button>`}</span>
+      ${t.n === chosen ? "" : `<button class="ghost small" data-use="${t.n}" data-song="${esc(song.id)}" title="Make this take your song (MP3, WAV, mastering and stems all use it)">Use</button>`}</span>
     </div>`).join("")}
   </div>`;
 }
@@ -669,7 +669,7 @@ async function useTake(song, n, btn) {
     replaceSong(s);
     playSong(s);
     toast(`Take ${n} is now your song`);
-  } catch (e) { toast(e.message); btn.disabled = false; btn.textContent = "Use this one"; }
+  } catch (e) { toast(e.message); btn.disabled = false; btn.textContent = "Use"; }
 }
 
 async function loadLearning() {

@@ -57,6 +57,21 @@ On this PC a 3-minute song takes about a minute, and a
 6-minute extended mix about two and a half minutes.
 
 
+TAKES - HEAR THEM ALL, KEEP YOUR FAVOURITE
+------------------------------------------
+"Vocal takes" (step 8) records the song 2 or 3 times. Each
+performance comes out a bit different. The studio listens to
+every take and puts the best one in your song, but all of them
+are kept: under the song you can play each take, and press
+"Use" to make a different one your song.
+
+Rate takes with thumbs up / thumbs down. The studio measures
+each take (clear vocals, how loud the vocal is, rushed or
+steady drums, busy hi-hats, how much bass) and learns what you
+like. After about six ratings it starts picking takes your way.
+Under step 8 it tells you what it has learned so far.
+
+
 MASTER IT YOURSELF
 ------------------
 Every song is mastered automatically, but you can shape it
