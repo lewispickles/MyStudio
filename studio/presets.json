@@ -43,7 +43,7 @@
      "master": {"bass": 1.5, "sub": 1.0, "mud": -1.5, "presence": 1.5, "air": 2.0, "punch": 0.6, "width": 1.25, "lufs": -8.5}},
     {"id": "bass_house", "name": "Bass House", "group": "House", "icon": "🔈", "colors": ["#00b09b", "#96c93d"],
      "blurb": "Gritty, wobbly bass drops",
-     "style": "bass house, gritty distorted wobbly bassline, punchy kick and snappy clap, UK garage swing, aggressive growling bass stabs, chopped vocal sample, high energy tension build and heavy bass drop, loud modern club production",
+     "style": "bass house, bouncy rolling bassline with short gritty bass stabs on the offbeat, tight punchy kick and snappy clap, UK garage swing, crisp hi-hats, high energy build-up and big drop, clean balanced club mix with the vocal clearly on top of the bass", "bass_words": false,
      "bpm": 126, "phrase": 32, "form": "club", "vocal_hint": "confident punchy", "lyric_style": "short aggressive vocal hooks, few words",
      "master": {"bass": 3.0, "sub": 2.5, "mud": -2.0, "presence": 1.0, "air": 1.5, "punch": 0.8, "width": 1.0, "lufs": -7.5}},
     {"id": "disco", "name": "Nu-Disco", "group": "House", "icon": "🪩", "colors": ["#ee0979", "#ff6a00"],

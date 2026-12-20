@@ -10,7 +10,7 @@ It's built on the open-source [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Ste
 
 1. Download **MyStudio-Setup-x.y.z.exe** from the [latest release](https://github.com/lewispickles/MyStudio/releases/latest).
 2. Run it. It detects your graphics card and pre-selects **AMD Mode** or **NVIDIA Mode**. You can change it.
-3. The installer downloads the music engine and models (about 20 GB), then tunes itself once for your card. Allow 20–60 minutes.
+3. The installer downloads the music engine and models (about 30 GB), then tunes itself once for your card. Allow 20–60 minutes.
 4. Open **My Music Studio** from the desktop or the Start menu.
 
 > Windows may show "Windows protected your PC" because the installer isn't code-signed. Click **More info → Run anyway**.
@@ -22,7 +22,7 @@ It's built on the open-source [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Ste
 | Windows | Windows 11 (or Windows 10 22H2), 64-bit |
 | Graphics card | **AMD** Radeon RX 7000 / RX 9000 (tested: RX 9070 XT) with Adrenalin driver 26.1.1 or newer<br>**NVIDIA** GeForce RTX 30 / 40 / 50 with 8 GB or more (12 GB or more recommended). RTX 50 cards need driver 572 or newer |
 | Memory | 32 GB RAM recommended |
-| Disk | About 30 GB free |
+| Disk | About 40 GB free |
 
 ## Features
 
@@ -56,3 +56,5 @@ It's built on the open-source [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Ste
 
 - [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Step-1.5) (MIT): the music model.
 - [Demucs](https://github.com/facebookresearch/demucs) (MIT): stem separation.
+- [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) (Apache-2.0): the lyricist.
+- [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (MIT): the vocal-takes listening check.

@@ -26,6 +26,37 @@ def _load():
     return _model
 
 
+def vocals(data: np.ndarray, sr: int) -> np.ndarray:
+    """Just the lead vocal, stereo, at the song's own sample rate (uses only the vocals
+    specialist of the separator, so it's about four times quicker than full stems)."""
+    import julius
+    import torch
+    from demucs.apply import apply_model
+
+    bag = _load()
+    model = bag.models[bag.sources.index("vocals")] if hasattr(bag, "models") else bag
+    x = torch.from_numpy(np.asarray(data, dtype=np.float32).T.copy())
+    if x.shape[0] == 1:
+        x = x.repeat(2, 1)
+    x = julius.resample_frac(x, sr, bag.samplerate)
+    ref = x.mean(0)
+    m, s = ref.mean(), ref.std() + 1e-8
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    try:
+        model.to(dev)
+        with torch.no_grad():
+            out = apply_model(model, ((x - m) / s)[None], device=dev, split=True, overlap=0.1,
+                              progress=False)[0]
+    finally:
+        model.to("cpu")
+        if dev == "cuda":
+            torch.cuda.empty_cache()
+    voc = out[list(model.sources).index("vocals")] * s + m
+    voc = julius.resample_frac(voc, bag.samplerate, sr).cpu().numpy().T.astype(np.float32)
+    n = len(data)
+    return voc[:n] if len(voc) >= n else np.pad(voc, ((0, n - len(voc)), (0, 0)))
+
+
 def separate(data: np.ndarray, sr: int, out_dir: Path, base: str, progress=None) -> list[dict]:
     import soundfile as sf
     import torch

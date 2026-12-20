@@ -34,32 +34,12 @@ def sung_words(lyrics: str) -> str:
 
 
 def vocals_16k(data: np.ndarray, sr: int) -> np.ndarray:
-    """Lead vocal as 16 kHz mono, using only the vocals model of the stem separator."""
+    """Lead vocal as 16 kHz mono."""
     import julius
     import torch
-    from demucs.apply import apply_model
     import stems
-
-    bag = stems._load()
-    model = bag.models[bag.sources.index("vocals")] if hasattr(bag, "models") else bag
-    x = torch.from_numpy(np.asarray(data, dtype=np.float32).T.copy())
-    if x.shape[0] == 1:
-        x = x.repeat(2, 1)
-    x = julius.resample_frac(x, sr, bag.samplerate)
-    ref = x.mean(0)
-    m, s = ref.mean(), ref.std() + 1e-8
-    dev = "cuda" if torch.cuda.is_available() else "cpu"
-    try:
-        model.to(dev)
-        with torch.no_grad():
-            out = apply_model(model, ((x - m) / s)[None], device=dev, split=True, overlap=0.1,
-                              progress=False)[0]
-    finally:
-        model.to("cpu")
-        if dev == "cuda":
-            torch.cuda.empty_cache()
-    voc = (out[list(model.sources).index("vocals")] * s + m).mean(0)
-    return julius.resample_frac(voc, bag.samplerate, 16000).cpu().numpy().astype(np.float32)
+    voc = torch.from_numpy(stems.vocals(data, sr).mean(axis=1))
+    return julius.resample_frac(voc, sr, 16000).numpy().astype(np.float32)
 
 
 def transcribe(voc16k: np.ndarray, timeout: float = 300) -> str:

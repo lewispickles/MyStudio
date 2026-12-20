@@ -22,9 +22,9 @@ BASS_CHOICE = {
 }
 
 DEFAULTS = {"bass": 1.0, "sub": 1.0, "mud": -1.5, "presence": 1.0, "air": 1.5, "punch": 0.5,
-            "width": 1.1, "mono_bass": True, "lufs": -9.5}
+            "width": 1.1, "mono_bass": True, "lufs": -9.5, "tame_bass": True, "bass_room": 4.0, "vocal_lift": 1.0}
 LIMITS = {"bass": (-6, 12), "sub": (-6, 9), "mud": (-6, 3), "presence": (-6, 6), "air": (-6, 6),
-          "punch": (0, 1), "width": (0.5, 1.6), "lufs": (-16, -7)}
+          "punch": (0, 1), "width": (0.5, 1.6), "lufs": (-16, -7), "bass_room": (0, 12), "vocal_lift": (0, 1)}
 CEILING = 0.89  # about -1 dB true peak, leaves room for MP3 conversion
 
 
@@ -35,7 +35,7 @@ def style_words(level: str) -> str:
 def clean_settings(s: dict | None) -> dict:
     out = dict(DEFAULTS)
     for k, v in (s or {}).items():
-        if k == "mono_bass":
+        if k in ("mono_bass", "tame_bass"):
             out[k] = bool(v)
         elif k in LIMITS:
             try:
@@ -53,7 +53,7 @@ def auto_settings(genre: dict | None, bass_level: str = "normal", data=None, sr:
     amount = 1.0
     if data is not None and sr:
         share = low_share(np.asarray(data), sr)
-        amount = float(np.clip((78.0 - share) / 30.0, 0.25, 1.0))  # bass-heavy songs get less lift
+        amount = float(np.clip((70.0 - share) / 30.0, 0.0, 1.0))  # bass-heavy songs get less (or no) lift
     s["bass"] = round((s["bass"] + extra_shelf) * amount, 1)
     s["sub"] = round((s["sub"] + extra_sub) * amount, 1)
     return clean_settings(s)
@@ -124,6 +124,68 @@ def _glue(x: np.ndarray, sr: int, punch: float) -> np.ndarray:
     return x * (_to_samples(g, len(x), block) * makeup)[:, None]
 
 
+def bass_balance(x: np.ndarray, sr: int, max_over_db: float = 4.0, max_cut_db: float = 9.0) -> np.ndarray:
+    """Keep the low end (below ~150 Hz) in proportion to everything above it, moment by moment.
+
+    When a drop's bassline swamps the mix, the vocal gets buried and the limiter ducks the whole
+    track on every bass hit (the vocal "pumps" and distorts). This pulls just the low band back to
+    at most `max_over_db` above the rest, only where it goes over; quieter parts such as verses
+    are left exactly as they were. The low and high bands always add back up to the original.
+    """
+    lp = butter(2, 150, "lowpass", fs=sr, output="sos")
+    low = sosfilt(lp, sosfilt(lp, x, axis=0), axis=0)          # 4th-order Linkwitz-Riley low band
+    high = x - low                                             # everything else (sums back exactly)
+    block = 1024
+    lo = _blocks(np.sqrt((low ** 2).mean(axis=1)), block)
+    hi = _blocks(np.sqrt((high ** 2).mean(axis=1)), block)
+    lo_db = 20 * np.log10(np.sqrt((lo ** 2).mean(axis=1)) + 1e-9)
+    hi_db = 20 * np.log10(np.sqrt((hi ** 2).mean(axis=1)) + 1e-9)
+    over = np.clip(lo_db - hi_db - max_over_db, 0.0, max_cut_db)
+    over[lo_db < -50] = 0.0                                    # silence: nothing to do
+    # smooth in dB: cut quickly (40 ms), recover slowly (500 ms) so it never wobbles
+    a, r = np.exp(-block / (0.04 * sr)), np.exp(-block / (0.5 * sr))
+    sm = np.empty_like(over)
+    cur = 0.0
+    for i, v in enumerate(over):
+        cur = a * cur + (1 - a) * v if v > cur else r * cur + (1 - r) * v
+        sm[i] = cur
+    g = _to_samples(10 ** (-sm / 20), len(x), block)
+    return high + low * g[:, None]
+
+
+def vocal_rescue(x: np.ndarray, vocals: np.ndarray, sr: int, amount: float = 1.0,
+                 want_db: float = -6.0, max_lift_db: float = 6.0) -> tuple[np.ndarray, float]:
+    """Lift the lead vocal only where the music buries it (e.g. a chorus over a heavy drop).
+
+    `vocals` is the separated lead vocal; the rest of the mix is what's left. Wherever someone is
+    singing and the vocal sits more than `want_db` under the music, it's raised (up to
+    `max_lift_db`, scaled by `amount`). Where the vocal is already clear, nothing changes.
+    Returns the new mix and the most lift used (dB)."""
+    if amount <= 0.01:
+        return x, 0.0
+    v = np.asarray(vocals, dtype=np.float64)[: len(x)]
+    if len(v) < len(x):
+        v = np.pad(v, ((0, len(x) - len(v)), (0, 0)))
+    rest = x - v
+    block = 2048
+    vb = _blocks(np.sqrt((v ** 2).mean(axis=1)), block)
+    rb = _blocks(np.sqrt((rest ** 2).mean(axis=1)), block)
+    v_db = 20 * np.log10(np.sqrt((vb ** 2).mean(axis=1)) + 1e-9)
+    r_db = 20 * np.log10(np.sqrt((rb ** 2).mean(axis=1)) + 1e-9)
+    peak_v = np.percentile(v_db, 95)
+    singing = (v_db > peak_v - 18) & (v_db - r_db > -22)   # real singing, not separation leftovers
+    lift = np.where(singing, np.clip(want_db - (v_db - r_db), 0.0, max_lift_db) * amount, 0.0)
+    # smooth (300 ms both ways) so the vocal level glides rather than jumps
+    c = np.exp(-block / (0.3 * sr))
+    sm = np.empty_like(lift)
+    cur = 0.0
+    for i, val in enumerate(lift):
+        cur = c * cur + (1 - c) * val
+        sm[i] = cur
+    g = _to_samples(10 ** (sm / 20), len(x), block)
+    return rest + v * g[:, None], float(sm.max(initial=0.0))
+
+
 def _soft_clip(x: np.ndarray, knee: float = 0.72, top: float = 1.12) -> np.ndarray:
     """Analog-style soft clipper (2x oversampled): rounds off the sharpest kick/snare peaks
     so the limiter doesn't have to pump — the standard trick for loud, clean club masters."""
@@ -174,7 +236,7 @@ def loudness(x: np.ndarray, sr: int) -> float:
 
 # ------------------------------------------------------------------ main entry
 
-def master(data: np.ndarray, sr: int, settings: dict) -> tuple[np.ndarray, dict]:
+def master(data: np.ndarray, sr: int, settings: dict, vocals: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
     s = clean_settings(settings)
     x = np.asarray(data, dtype=np.float64)
     if x.ndim == 1:
@@ -182,6 +244,9 @@ def master(data: np.ndarray, sr: int, settings: dict) -> tuple[np.ndarray, dict]
     if x.shape[1] == 1:
         x = np.repeat(x, 2, axis=1)
     before = loudness(x, sr)
+    lifted = 0.0
+    if vocals is not None:
+        x, lifted = vocal_rescue(x, vocals, sr, amount=s["vocal_lift"])
 
     sos = np.vstack([
         butter(2, 28, "highpass", fs=sr, output="sos"),
@@ -199,6 +264,8 @@ def master(data: np.ndarray, sr: int, settings: dict) -> tuple[np.ndarray, dict]
     side = side * s["width"]
     x = np.stack([mid + side, mid - side], axis=1)
 
+    if s["tame_bass"]:
+        x = bass_balance(x, sr, max_over_db=s["bass_room"])
     x = _glue(x, sr, s["punch"])
 
     target = s["lufs"]
@@ -217,4 +284,4 @@ def master(data: np.ndarray, sr: int, settings: dict) -> tuple[np.ndarray, dict]
         gain_db = min(gain_db, target - cur + 12)  # never push more than 12 dB past the plain lift
     return y.astype(np.float32), {"lufs_before": round(before, 1), "lufs_after": round(loudness(y, sr), 1),
                                   "target": target, "peak": round(float(np.abs(y).max()), 3),
-                                  "settings": s}
+                                  "vocal_lift_db": round(lifted, 1), "settings": s}

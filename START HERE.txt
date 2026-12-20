@@ -8,7 +8,7 @@ Run MyStudio-Setup.exe (from the Releases page of
 github.com/lewispickles/MyStudio). It checks which graphics
 card your PC has - AMD Radeon or NVIDIA GeForce RTX - and sets
 itself up for it. Then it downloads the music engine and models
-(about 20 GB) and tunes itself once for your graphics card.
+(about 30 GB) and tunes itself once for your graphics card.
 Allow 20-60 minutes, depending on your internet.
 If Windows says "Windows protected your PC", press
 "More info" then "Run anyway" - the installer isn't signed by
@@ -87,6 +87,12 @@ also saved in the song's folder, in "Stems".
 
 USE IT ON YOUR PHONE, TABLET OR LAPTOP
 --------------------------------------
+This is off unless you chose it when installing. To turn it on
+(or off) later: press "Use on phone" (top right of the studio)
+and tick "Let devices on my home network use the studio".
+The studio restarts to apply it. If Windows asks whether to
+allow it on your network, choose "Private networks".
+
 1. Start the studio on this PC as normal.
 2. Press "Use on phone" (top right of the studio).
 3. Scan the code with your phone's camera, or type the
@@ -166,3 +172,11 @@ IF SOMETHING GOES WRONG
 
 If the studio never turns green, open runtime\studio.log -
 the last few lines say what went wrong.
+
+
+UNINSTALLING
+------------
+Windows Settings > Apps > Installed apps > My Music Studio >
+Uninstall. Everything the studio downloaded is removed. You'll
+be asked whether to keep your songs (keeping them is the
+default); kept songs stay in the "My Songs" folder.

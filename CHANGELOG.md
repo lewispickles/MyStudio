@@ -2,6 +2,11 @@
 
 ## 1.1.0
 
+- **Lyrics that stick to your idea.** A new lyricist writes the words: a local writing model (Qwen3-4B, about 8 GB, downloaded once). The music engine's built-in songwriter used to drift away from the idea; in tests the chorus was about the idea 0 out of 16 times, and now it's 14 out of 16. Lyrics use the details you give, everyday words and fewer clichés, and the title comes from the song.
+- **You choose whether other devices can connect.** The installer now asks whether phones, tablets and laptops on your home network may use the studio. It's off unless you tick it, and you can change it any time from the phone button at the top of the studio. Existing installs keep their current setting.
+- **Cleaner uninstall.** The studio is closed first so nothing is left locked. The uninstaller asks whether to keep your songs (keeping them is the default), and removes the leftover desktop shortcut and empty folders.
+- **Vocals stay clear over heavy drops.** Mastering now pulls the vocal out, lifts it only where the music buries it (like a chorus over a big bassline), and keeps the low end in proportion moment by moment, so the limiter no longer pumps the vocal on every bass hit. Songs that are already bass-heavy no longer get an extra bass boost.
+- **Better Bass House.** The style asks for one bouncy, rolling bassline with the vocal on top, instead of four kinds of bass at once.
 - **Clearer vocals with Vocal takes.** The studio can record two or three takes of a song, listen to each one, and keep the take that sings your lyrics most clearly. In testing, songs with muddy vocals dropped from about 1 in 5 to about 1 in 25 with "Best of 2" (the new default). It stops early when the first take is already clear. Works for English vocals.
 - **More singable lyrics.** Lyric drafts are now also checked for comfortable line lengths, which helps the singer stay clear.
 - The finished song shows when it was picked from several takes.

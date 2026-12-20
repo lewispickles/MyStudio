@@ -255,6 +255,22 @@ class Engine:
             return generate_music(self.dit, self.llm, params, config, save_dir=save_dir,
                                   progress=progress)
 
+    def make_room(self) -> None:
+        """Move the music model off the graphics card so the lyricist can use it for a moment.
+        The engine moves it back by itself the next time it makes music."""
+        try:
+            import torch
+            dit = self.dit
+            if not (dit and getattr(dit, "offload_to_cpu", False) and getattr(dit, "model", None) is not None):
+                return
+            if next(dit.model.parameters()).device.type == "cpu":
+                return
+            dit._recursive_to_device(dit.model, "cpu", dit.dtype)
+            torch.cuda.empty_cache()
+            print("[studio] music model parked in memory while the lyricist writes")
+        except Exception as e:  # noqa: BLE001
+            print(f"[studio] couldn't make room on the graphics card: {e}")
+
     def free_memory(self):
         try:
             import torch, gc

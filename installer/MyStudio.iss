@@ -37,8 +37,8 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.19041
-; models, Python and graphics support are downloaded during setup (~25 GB on disk)
-ExtraDiskSpaceRequired=32212254720
+; models, Python and graphics support are downloaded during setup (~35 GB on disk)
+ExtraDiskSpaceRequired=42949672960
 CloseApplications=yes
 RestartApplications=no
 
@@ -74,10 +74,13 @@ Filename: "{#MyAppExe}"; Parameters: """{app}\studio\launcher.py"""; WorkingDir:
 Type: filesandordirs; Name: "{app}\runtime"
 Type: filesandordirs; Name: "{app}\engine"
 Type: filesandordirs; Name: "{app}\studio"
+; a shortcut "Repair" may have made on the desktop
+Type: files; Name: "{autodesktop}\My Music Studio.lnk"
 
 [Code]
 var
   GpuPage: TInputOptionWizardPage;
+  NetPage: TInputOptionWizardPage;
   DetectedMode, DetectedName: String;
   SetupOk: Boolean;
 
@@ -119,6 +122,25 @@ begin
   Result := FileExists(ExpandConstant('{app}\runtime\gpu.json'));
 end;
 
+{ Close the studio if it's running from this folder, so its files can be replaced or removed. }
+procedure StopStudio(Dir: String);
+var
+  Code: Integer;
+begin
+  Dir := AddBackslash(Dir);
+  StringChangeEx(Dir, '''', '''''', True);  { quote marks in the path, for PowerShell }
+  Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -Command "$d = ''' + Dir + '''; ' +
+    'Get-Process python, pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($d, ''OrdinalIgnoreCase'') } | Stop-Process -Force -ErrorAction SilentlyContinue"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Sleep(1000);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  StopStudio(ExpandConstant('{app}'));
+  Result := '';
+end;
+
 procedure InitializeWizard();
 var
   Found: String;
@@ -135,12 +157,22 @@ begin
   GpuPage.Add('AMD Radeon  (AMD Mode)  -  RX 7000 / RX 9000 series');
   GpuPage.Add('NVIDIA GeForce RTX  (NVIDIA Mode)  -  RTX 30 / 40 / 50 series');
   if DetectedMode = 'nvidia' then GpuPage.SelectedValueIndex := 1 else GpuPage.SelectedValueIndex := 0;
+
+  NetPage := CreateInputOptionPage(GpuPage.ID,
+    'Phones and other devices', 'Do you want to use the studio from other devices too?',
+    'The studio always works on this PC. If you like, phones, tablets and laptops on your home Wi-Fi ' +
+    'can use it too: they make songs on this PC''s graphics card and play them in their web browser.' + #13#10#13#10 +
+    'Only turn this on for a network you trust, like your home Wi-Fi. Windows may ask once whether to allow ' +
+    'the studio on your network. You can change this later in the studio (the phone button at the top).',
+    False, False);
+  NetPage.Add('Let devices on my home network use the studio');
+  NetPage.Values[0] := False;
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   { updating an existing install: keep the graphics card it was set up for }
-  Result := (PageID = GpuPage.ID) and AlreadyInstalled();
+  Result := ((PageID = GpuPage.ID) or (PageID = NetPage.ID)) and AlreadyInstalled();
 end;
 
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
@@ -150,8 +182,10 @@ begin
   begin
     if GpuPage.SelectedValueIndex = 1 then Result := Result + 'Graphics card:' + NewLine + Space + 'NVIDIA Mode' + NewLine + NewLine
     else Result := Result + 'Graphics card:' + NewLine + Space + 'AMD Mode' + NewLine + NewLine;
+    if NetPage.Values[0] then Result := Result + 'Other devices:' + NewLine + Space + 'Phones, tablets and laptops on your home network can use the studio' + NewLine + NewLine
+    else Result := Result + 'Other devices:' + NewLine + Space + 'Off - only this PC can use the studio' + NewLine + NewLine;
     Result := Result + 'What happens next:' + NewLine +
-      Space + 'After copying, a window downloads the music engine and models (about 20 GB)' + NewLine +
+      Space + 'After copying, a window downloads the music engine and models (about 30 GB)' + NewLine +
       Space + 'and tunes the studio for your graphics card. Depending on your internet' + NewLine +
       Space + 'speed this takes 20-60 minutes. Keep the PC on and connected.' + NewLine;
   end;
@@ -169,6 +203,12 @@ begin
     if not AlreadyInstalled() then
     begin
       if GpuPage.SelectedValueIndex = 1 then Gpu := ' -Gpu nvidia' else Gpu := ' -Gpu amd';
+      { remember the home-network choice (the studio reads it at start) }
+      ForceDirectories(ExpandConstant('{app}\runtime'));
+      if NetPage.Values[0] then
+        SaveStringToFile(ExpandConstant('{app}\runtime\network.json'), '{"share": true}', False)
+      else
+        SaveStringToFile(ExpandConstant('{app}\runtime\network.json'), '{"share": false}', False);
     end;
     Params := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\studio\tools\setup.ps1') + '"' + Gpu + ' -NoShortcut';
     WizardForm.StatusLabel.Caption := 'Setting up the studio - a window shows the progress. This can take a while...';
@@ -180,5 +220,56 @@ begin
       SuppressibleMsgBox('The studio was copied, but setting it up didn''t finish (usually the internet connection dropped).' + #13#10#13#10 +
         'Run "Repair My Music Studio" from the Start menu to carry on where it stopped - nothing is downloaded twice.' + #13#10 +
         'Details are in: ' + ExpandConstant('{app}\runtime\install.log'), mbError, MB_OK, IDOK);
+  end;
+end;
+
+{ ---------------------------------------------------------------- uninstall }
+
+function InitializeUninstall(): Boolean;
+begin
+  StopStudio(ExpandConstant('{app}'));
+  Result := True;
+end;
+
+function FolderIsEmpty(Dir: String): Boolean;
+var
+  F: TFindRec;
+begin
+  Result := True;
+  if FindFirst(AddBackslash(Dir) + '*', F) then
+  try
+    repeat
+      if (F.Name <> '.') and (F.Name <> '..') then
+      begin
+        Result := False;
+        Exit;
+      end;
+    until not FindNext(F);
+  finally
+    FindClose(F);
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Songs: String;
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    Songs := ExpandConstant('{app}\My Songs');
+    if DirExists(Songs) and not FolderIsEmpty(Songs) then
+    begin
+      { keeping your songs is the default (and the only choice in a silent uninstall) }
+      if SuppressibleMsgBox('My Music Studio has been removed.' + #13#10#13#10 +
+           'Your songs are still in:' + #13#10 + Songs + #13#10#13#10 +
+           'Do you want to delete your songs too? This can''t be undone.',
+           mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
+        DelTree(Songs, True, True, True);
+    end
+    else if DirExists(Songs) then
+      RemoveDir(Songs);
+    { remove the install folder itself once nothing of yours is left in it }
+    if DirExists(ExpandConstant('{app}')) and FolderIsEmpty(ExpandConstant('{app}')) then
+      RemoveDir(ExpandConstant('{app}'));
   end;
 end;

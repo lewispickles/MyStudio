@@ -40,10 +40,18 @@
   <div class="modal-card">
     <button class="modal-x" id="phoneClose" aria-label="Close">✕</button>
     <h3>Use the studio on another device</h3>
-    <p class="muted">Make sure your phone, tablet or laptop is on the <b>same Wi-Fi</b> as this PC, then scan the code with its camera:</p>
-    <div class="qr" id="phoneQr"></div>
-    <p class="muted small">Or type this into its web browser:</p>
-    <div class="url-row"><code id="phoneUrl"></code><button class="ghost small" id="copyUrl">Copy</button></div>
+    <div id="shareOn">
+      <p class="muted">Make sure your phone, tablet or laptop is on the <b>same Wi-Fi</b> as this PC, then scan the code with its camera:</p>
+      <div class="qr" id="phoneQr"></div>
+      <p class="muted small">Or type this into its web browser:</p>
+      <div class="url-row"><code id="phoneUrl"></code><button class="ghost small" id="copyUrl">Copy</button></div>
+    </div>
+    <div id="shareOff" class="hidden">
+      <p class="muted">Sharing on your home network is <b>off</b>, so only this PC can use the studio.</p>
+      <p class="muted small">Turn it on to make songs from your phone, tablet or laptop on the same Wi-Fi. Windows may ask once whether to allow the studio on your network: choose <b>Private networks</b>.</p>
+    </div>
+    <label class="share-toggle"><input type="checkbox" id="shareToggle"> Let devices on my home network use the studio</label>
+    <p class="muted small hidden" id="shareMsg"></p>
     <p class="muted small">The studio needs to be running on this PC. Songs are made here on your graphics card and play on the other device.</p>
   </div>
 </div>

@@ -23,6 +23,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import engine_bridge as eb  # noqa: E402  (sets up environment before torch loads)
 import listen  # noqa: E402
+import songwriter  # noqa: E402
+import stems  # noqa: E402
 import master  # noqa: E402
 import structure  # noqa: E402
 import updates  # noqa: E402
@@ -48,7 +50,20 @@ MOODS = {m["id"]: m for m in PRESETS["moods"]}
 LENGTHS = {l["id"]: l for l in PRESETS["lengths"]}
 PORT = 7865
 # Share on the home network unless tuned_settings.json says "share_on_network": false
-LAN_MODE = bool(eb.SETTINGS.get("share_on_network", True))
+NETWORK_FILE = eb.RUNTIME / "network.json"
+
+
+def _sharing_choice() -> bool:
+    """Whether phones and other computers on the home network may use the studio.
+    Chosen in the installer (or later in the studio). Installs from before the choice existed
+    keep working the way they did."""
+    try:
+        return bool(json.loads(NETWORK_FILE.read_text(encoding="utf-8-sig"))["share"])
+    except Exception:
+        return bool(eb.SETTINGS.get("share_on_network", True))
+
+
+LAN_MODE = _sharing_choice()
 
 engine = eb.Engine()
 app = FastAPI(title="My Music Studio")
@@ -84,7 +99,7 @@ def build_style(genre: dict, voice: dict, mood: dict | None, extra: str = "",
     must = [genre["style"], vocal]
     optional = [  # (priority, text) - lower number survives longer
         (1, extra.strip() if extra else ""),
-        (2, master.style_words(bass_level)),
+        (2, master.style_words(bass_level) if genre.get("bass_words", True) else ""),  # some styles are all bass already
         (3, mood["style"] if mood else ""),
         (4, "professionally mixed and mastered"),
         (5, phrase_words(phrase or genre.get("phrase", 32)) if genre.get("form") == "club" else ""),
@@ -259,48 +274,72 @@ LANG_NAMES = {"en": "English", "es": "Spanish", "fr": "French", "de": "German", 
               "pt": "Portuguese", "ja": "Japanese", "ko": "Korean", "zh": "Chinese"}
 
 
+def _fullness(lyrics: str, form: str, phrase: int) -> float:
+    """How much of the section sizes the structure needs did the draft deliver (0..1)."""
+    parts = structure.parse_parts(lyrics)
+    need = {"verse1": "verse", "verse2": "verse", "chorus": "chorus"}
+    got = [min(1.0, len(parts.get(k, [])) / structure.lines_for(kind, phrase, form)) for k, kind in need.items()]
+    return sum(got) / len(got)
+
+
 def write_song_text(idea: str, genre: dict, voice: dict, mood: dict | None, language: str,
                     creativity: float = 0.5, length: str = "normal",
                     bass_level: str = "normal", phrase: int | None = None) -> dict:
     phrase = int(phrase or genre.get("phrase", 32))
     instrumental = voice["id"] == "none"
-    mood_txt = f'{mood["name"].lower()} ' if mood else ""
     lang = LANG_NAMES.get(language, "English")
     form = genre.get("form", "song")
-    # keep the request short and focused on the idea - the songwriter follows short prompts best
-    query = (f"A {mood_txt}{genre['name']} song about {idea.strip()}. "
-             f"{'Instrumental, no vocals.' if instrumental else voice['style'] + ', sung in ' + lang + '.'} "
-             f"{structure.MATERIAL_REQUEST.get(form, structure.MATERIAL_REQUEST['song'])}. "
-             f"{genre.get('lyric_style', '').capitalize()}.")
-    temperature = 0.7 + 0.3 * creativity
-    best, best_score, res = None, -1e9, None
-    for attempt in range(3):  # write up to 3 drafts and keep the best one
-        res = engine.write_song(query, instrumental=instrumental, language=language,
-                                temperature=temperature)
-        if not res.success:
-            continue
-        if instrumental:
-            best = res
-            break
-        score, why = score_lyrics(res.lyrics, idea, language)
-        print(f"[studio] lyric draft {attempt + 1}: score {score:.2f} ({why})")
-        if score > best_score:
-            best, best_score = res, score
-        if score >= 0.75:
-            break
-        temperature = max(0.55, temperature - 0.1)
-    res = best or res
-    if not res or not res.success:
-        raise RuntimeError((res and res.error) or "writing failed")
-    lyrics = "" if instrumental else tidy_lyrics(res.lyrics)
-    if lyrics:
-        lyrics = structure.arrange(lyrics, form, length, phrase)
-    return {
-        "lyrics": lyrics,
-        "style": build_style(genre, voice, mood, bass_level=bass_level, phrase=phrase),
-        "title": guess_title(idea, lyrics),
-        "key": res.keyscale or "",
-    }
+    style = build_style(genre, voice, mood, bass_level=bass_level, phrase=phrase)
+    if instrumental:
+        return {"lyrics": "", "style": style, "title": guess_title(idea, ""), "key": ""}
+
+    lyrics, title, key = None, "", ""
+    if songwriter.available():
+        # The lyricist: follows the idea. Write up to 3 drafts and keep the best.
+        temperature = 0.65 + 0.35 * creativity
+        best_score = -1.0
+        for attempt in range(3):
+            try:
+                draft = songwriter.write(idea, genre, voice, mood, lang, temperature=temperature,
+                                         gpu_lock=engine.lock, make_room=engine.make_room)
+            except Exception as e:  # noqa: BLE001
+                print(f"[studio] lyricist failed: {e}")
+                break
+            text = tidy_lyrics(draft["lyrics"])
+            score, why = score_lyrics(text, idea, language)
+            full = _fullness(text, form, phrase)
+            score = 0.8 * score + 0.2 * full
+            print(f"[studio] lyric draft {attempt + 1}: score {score:.2f} ({why}, full {full:.0%})")
+            if score > best_score:
+                best_score, lyrics, title = score, text, draft["title"]
+            if score >= 0.8 and full >= 0.99:
+                break
+        songwriter.release()  # hand the memory back to the music engine
+    if not lyrics:
+        # Fallback: the music engine's own songwriter (used if the lyricist model is missing).
+        mood_txt = f'{mood["name"].lower()} ' if mood else ""
+        query = (f"A {mood_txt}{genre['name']} song about {idea.strip()}. "
+                 f"{voice['style']}, sung in {lang}. "
+                 f"{structure.MATERIAL_REQUEST.get(form, structure.MATERIAL_REQUEST['song'])}. "
+                 f"{genre.get('lyric_style', '').capitalize()}.")
+        best, best_score = None, -1e9
+        for attempt in range(3):
+            res = engine.write_song(query, instrumental=False, language=language,
+                                    temperature=max(0.55, 0.7 + 0.3 * creativity - 0.1 * attempt))
+            if not res.success:
+                continue
+            score, why = score_lyrics(res.lyrics, idea, language)
+            print(f"[studio] lyric draft {attempt + 1} (engine songwriter): score {score:.2f} ({why})")
+            if score > best_score:
+                best, best_score = res, score
+            if score >= 0.75:
+                break
+        if not best:
+            raise RuntimeError("writing failed")
+        lyrics, key = tidy_lyrics(best.lyrics), best.keyscale or ""
+    lyrics = structure.arrange(lyrics, form, length, phrase)
+    title = smart_title(title) if title else guess_title(idea, lyrics)
+    return {"lyrics": lyrics, "style": style, "title": title, "key": key}
 
 
 # ------------------------------------------------------------------ job queue
@@ -515,7 +554,8 @@ def _save_song(wav_path: str | None, *, title, genre, voice, mood, length, idea,
     except Exception:
         traceback.print_exc()
     settings = master.auto_settings(genre, bass_level, data, sr)
-    wav_name, mp3_name, peaks, report, seconds = _render(folder, slug(title), data, sr, settings)
+    vocals = _vocals_for(folder, data, sr, bool((lyrics or "").strip()) and voice.get("id") != "none")
+    wav_name, mp3_name, peaks, report, seconds = _render(folder, slug(title), data, sr, settings, vocals)
     meta = {
         "id": song_id, "title": title, "genre": genre["name"], "genre_id": genre["id"],
         "voice": voice["name"], "voice_id": voice["id"], "mood": mood["name"] if mood else "",
@@ -535,12 +575,32 @@ def _save_song(wav_path: str | None, *, title, genre, voice, mood, length, idea,
     return meta
 
 
-def _render(folder: Path, base: str, data, sr: int, settings: dict):
+def _vocals_for(folder: Path, data, sr: int, sung: bool):
+    """The song's lead vocal on its own (for the mastering's vocal rescue), cached next to the song."""
+    if not sung:
+        return None
+    import soundfile as sf
+    cache = folder / "_vocals.flac"
+    try:
+        if cache.exists():
+            v, vsr = sf.read(str(cache), always_2d=True)
+            if vsr == sr and abs(len(v) - len(data)) < sr:
+                return v
+        with engine.lock:  # the separator uses the graphics card too
+            v = stems.vocals(data, sr)
+        sf.write(str(cache), v, sr, subtype="PCM_16")
+        return v
+    except Exception as e:  # noqa: BLE001  (a song is never lost over this)
+        print(f"[studio] vocal rescue skipped: {e}")
+        return None
+
+
+def _render(folder: Path, base: str, data, sr: int, settings: dict, vocals=None):
     """Master the raw recording with `settings` and write the WAV + MP3 the user downloads."""
     import soundfile as sf
     report = {}
     try:
-        data, report = master.master(data, sr, settings)
+        data, report = master.master(data, sr, settings, vocals=vocals)
         print(f"[studio] mastered '{base}': { {k: v for k, v in report.items() if k != 'settings'} }")
     except Exception:  # never lose a song because of mastering
         traceback.print_exc()
@@ -804,7 +864,8 @@ def save_master(song_id: str, body: dict):
         settings, mode = master.clean_settings(body.get("settings")), "custom"
     base = Path(m["wav"]).stem
     with _master_lock:
-        wav_name, mp3_name, peaks, report, seconds = _render(folder, base, data, sr, settings)
+        vocals = _vocals_for(folder, data, sr, bool((m.get("lyrics") or "").strip()) and m.get("voice_id") != "none")
+        wav_name, mp3_name, peaks, report, seconds = _render(folder, base, data, sr, settings, vocals)
     m.update(wav=wav_name, mp3=mp3_name, peaks=peaks, mastered=True, master=report.get("settings", settings),
              master_mode=mode, lufs=report.get("lufs_after"), lufs_original=report.get("lufs_before"),
              updated=datetime.now().isoformat(timespec="seconds"))
@@ -977,6 +1038,31 @@ def network(request: Request):
         except Exception:
             qr = None
     return {"url": url, "qr": qr, "this_pc": _is_this_pc(request), "shared": LAN_MODE}
+
+
+@app.post("/api/network")
+def set_network(body: dict, request: Request):
+    """Turn home-network sharing on or off (only from the PC itself). The studio restarts to apply it."""
+    if not _is_this_pc(request):
+        raise HTTPException(403, "This can only be changed on the PC the studio runs on.")
+    if any(j["state"] in ("waiting", "working") for j in JOBS.values()):
+        raise HTTPException(409, "Wait for the song that's being made to finish first.")
+    share = bool(body.get("share"))
+    eb.RUNTIME.mkdir(exist_ok=True)
+    NETWORK_FILE.write_text(json.dumps({"share": share}), encoding="utf-8")
+    if share != LAN_MODE:
+        threading.Timer(0.8, _restart).start()
+    return {"ok": True, "share": share, "restarting": share != LAN_MODE}
+
+
+def _restart() -> None:
+    """Hand over to a fresh copy of the studio (started by the launcher once this one has exited)."""
+    import subprocess
+    flags = [a for a in sys.argv[1:] if a == "--stay-on"] + ["--no-browser", "--after"]
+    subprocess.Popen([sys.executable, str(Path(__file__).resolve().parent / "launcher.py"), *flags],
+                     cwd=str(Path(__file__).resolve().parent),
+                     creationflags=0x00000008 | 0x00000200)  # detached, own process group
+    os._exit(0)
 
 
 @app.post("/api/open-folder")

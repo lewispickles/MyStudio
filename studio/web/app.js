@@ -545,17 +545,46 @@ async function setupNetwork() {
   let n;
   try { n = await api("/api/network"); } catch { return; }
   if (!n.this_pc) $("#openFolder").classList.add("hidden");   // only works on the PC itself
-  if (!n.this_pc || !n.url) return;
+  if (!n.this_pc) return;                                     // other devices don't get the switch
   $("#phoneBtn").classList.remove("hidden");
-  $("#phoneUrl").textContent = n.url;
+  const shared = n.shared && !!n.url;
+  $("#shareOn").classList.toggle("hidden", !shared);
+  $("#shareOff").classList.toggle("hidden", shared);
+  $("#shareToggle").checked = !!n.shared;
+  if (n.shared && !n.url) {
+    $("#shareMsg").textContent = "Sharing is on, but this PC isn't connected to a home network right now.";
+    $("#shareMsg").classList.remove("hidden");
+  }
+  $("#phoneUrl").textContent = n.url || "";
   $("#phoneQr").innerHTML = n.qr || "";
-  if (!n.qr) $("#phoneQr").classList.add("hidden");
+  $("#phoneQr").classList.toggle("hidden", !n.qr);
   $("#phoneBtn").onclick = () => $("#phoneModal").classList.remove("hidden");
   $("#phoneClose").onclick = () => $("#phoneModal").classList.add("hidden");
   $("#phoneModal").onclick = e => { if (e.target.id === "phoneModal") $("#phoneModal").classList.add("hidden"); };
   $("#copyUrl").onclick = async () => {
     try { await navigator.clipboard.writeText(n.url); toast("Address copied"); } catch { toast(n.url); }
   };
+  $("#shareToggle").onchange = async e => {
+    const share = e.target.checked;
+    e.target.disabled = true;
+    try {
+      const r = await api("/api/network", { method: "POST", body: { share } });
+      $("#shareMsg").textContent = r.restarting ? "Restarting the studio to apply that… (about a minute)" : "Saved.";
+      $("#shareMsg").classList.remove("hidden");
+      if (r.restarting) waitForRestart();
+    } catch (err) {
+      e.target.checked = !share;
+      e.target.disabled = false;
+      toast(err.message);
+    }
+  };
+}
+
+async function waitForRestart() {
+  await new Promise(r => setTimeout(r, 4000));
+  for (let i = 0; i < 90; i++) {
+    try { await api("/api/status"); location.reload(); return; } catch { await new Promise(r => setTimeout(r, 2000)); }
+  }
 }
 
 // ------------------------------------------------------------------ utils
