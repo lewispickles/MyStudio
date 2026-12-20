@@ -51,8 +51,13 @@ async function init() {
   setupNetwork();
   pollStatus();
   loadSongs();
-  setInterval(() => api("/api/ping", { method: "POST" }).catch(() => {}), 20000);
-  api("/api/ping", { method: "POST" }).catch(() => {});
+  // Tell the studio this page is open, and when it closes (it shuts down once no page is left open).
+  const client = Math.random().toString(36).slice(2, 12);
+  const ping = () => api(`/api/ping?client=${client}`, { method: "POST" }).catch(() => {});
+  setInterval(ping, 20000);
+  ping();
+  addEventListener("pagehide", () => navigator.sendBeacon(`/api/bye?client=${client}`));
+  addEventListener("pageshow", e => { if (e.persisted) ping(); });  // came back via Back/Forward
 }
 
 const QUALITY = [

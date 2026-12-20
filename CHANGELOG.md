@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1
+
+- **The studio closes properly when you close the browser.** It now shuts down about 15 seconds after the last studio page closes, freeing its memory. Before, it waited about 1½ minutes, and its shutdown check could stop working altogether, leaving the studio running in the background and holding lots of memory. If a song is still being made, it finishes and saves the song first. Pages open on other devices keep it running.
+
 ## 1.4.0
 
 - **New "Better" quality.** Sound quality now has three choices: **Fast**, **Better** and **Best**. Better uses ACE-Step's standard-size full model (50 steps instead of 8, a one-time 5 GB download). On a 16 GB card it took about the same time as Fast. In a side-by-side test it kept the reggae groove steady instead of rushing, heard more of the words in house (72% → 85%) and put the vocal about 3–5 dB further forward. It fits comfortably on 12 GB graphics cards.

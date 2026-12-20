@@ -1330,11 +1330,27 @@ def open_folder(request: Request):
 
 
 _last_ping = {"t": time.time()}
+_CLIENTS: dict[str, float] = {}   # open studio pages (on any device) -> when each last checked in
+_clients_lock = threading.Lock()
 
 
 @app.post("/api/ping")
-def ping():
-    _last_ping["t"] = time.time()
+def ping(client: str = ""):
+    now = time.time()
+    _last_ping["t"] = now
+    if client:
+        with _clients_lock:
+            _CLIENTS[client[:40]] = now
+    return {"ok": True}
+
+
+@app.post("/api/bye")
+def bye(client: str = ""):
+    """A studio page was closed. When none are left open, the studio shuts down shortly after."""
+    with _clients_lock:
+        _CLIENTS.pop(client[:40], None)
+        if not _CLIENTS:
+            _last_ping["t"] = min(_last_ping["t"], time.time() - (IDLE_SECONDS - 15))
     return {"ok": True}
 
 
@@ -1365,15 +1381,21 @@ def _load_engine():
         traceback.print_exc()
 
 
+IDLE_SECONDS = 90  # no studio page has checked in for this long -> shut down (frees the memory)
+
+
 def _idle_watchdog():
-    """Shut down when the browser tab has been closed for a while."""
+    """Shut down when every studio page has been closed (straight after a song that's still being made)."""
     import os
     while True:
-        time.sleep(15)
-        busy = any(j["state"] in ("waiting", "working") for j in JOBS.values())
-        if not busy and time.time() - _last_ping["t"] > 90:
-            print("Studio window closed — shutting down.")
-            os._exit(0)
+        time.sleep(5)
+        try:
+            busy = any(j.get("state") in ("waiting", "working") for j in list(JOBS.values()))
+            if not busy and time.time() - _last_ping["t"] > IDLE_SECONDS:
+                print("Studio window closed - shutting down.")
+                os._exit(0)
+        except Exception:  # noqa: BLE001 - never let the watchdog die, or the studio stays on forever
+            traceback.print_exc()
 
 
 def main():
