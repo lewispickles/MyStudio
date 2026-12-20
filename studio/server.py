@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import engine_bridge as eb  # noqa: E402  (sets up environment before torch loads)
+import listen  # noqa: E402
 import master  # noqa: E402
 import structure  # noqa: E402
 import updates  # noqa: E402
@@ -158,6 +159,26 @@ _STOP = {"the", "a", "an", "and", "of", "to", "in", "on", "at", "my", "me", "i",
          "about", "song", "that", "this", "we", "our", "your", "you", "from", "by", "up", "into"}
 
 
+def _syllables(word: str) -> int:
+    w = re.sub(r"[^a-z]", "", word.lower())
+    if not w:
+        return 0
+    n = len(re.findall(r"[aeiouy]+", w))
+    if w.endswith("e") and not w.endswith(("le", "ee", "ye")) and n > 1:
+        n -= 1
+    return max(1, n)
+
+
+def singable(lyrics: str) -> float:
+    """Share of sung lines in the 5-12 syllable sweet spot (ACE-Step's guide: 6-10 per line
+    sings best; very long lines get rushed and slurred)."""
+    lines = [l for l in lyrics.splitlines() if l.strip() and not l.strip().startswith("[")]
+    if not lines:
+        return 1.0
+    counts = [sum(_syllables(w) for w in re.sub(r"\([^)]*\)", " ", l).split()) for l in lines]
+    return sum(1 for c in counts if 5 <= c <= 12) / len(counts)
+
+
 def score_lyrics(lyrics: str, idea: str, language: str) -> tuple[float, str]:
     """0..1+: real words, sticks to the idea, has the parts we need to build the structure."""
     words = [w.strip(".,!?'\"()-").lower() for line in lyrics.splitlines()
@@ -173,8 +194,9 @@ def score_lyrics(lyrics: str, idea: str, language: str) -> tuple[float, str]:
     topic = (sum(1 for w in idea_words if w[:5] in text) / len(idea_words)) if idea_words else 1.0
     parts = structure.parse_parts(lyrics)
     shape = (("chorus" in parts) + ("verse1" in parts) + ("verse2" in parts) + ("pre" in parts or "bridge" in parts)) / 4
-    score = 0.4 * real_score + 0.3 * min(1.0, topic / 0.5) + 0.3 * shape
-    return score, f"real {real:.0%}, on-topic {topic:.0%}, shape {shape:.0%}"
+    sing = singable(lyrics) if language == "en" else 1.0
+    score = 0.3 * real_score + 0.25 * min(1.0, topic / 0.5) + 0.25 * shape + 0.2 * sing
+    return score, f"real {real:.0%}, on-topic {topic:.0%}, shape {shape:.0%}, singable {sing:.0%}"
 
 
 def lyrics_look_real(lyrics: str, language: str) -> bool:
@@ -325,12 +347,13 @@ def _run_job(job_id: str) -> None:
         if seed < 0:
             seed = random.randint(0, 2**31 - 1)
 
+        cur = {"n": 0, "takes": 1}  # which take is recording, for the progress bar
+
         def progress(value=None, desc=None, **_):
             try:
-                v = float(value) if value is not None else job["progress"]
-            except Exception:
+                v = max(job["progress"], min(0.98, 0.1 + 0.88 * (cur["n"] + float(value)) / cur["takes"]))
+            except (TypeError, ValueError):
                 v = job["progress"]
-            v = max(job["progress"], min(0.98, 0.1 + 0.88 * v))
             stage = job["stage"]
             d = (desc or "").lower()
             if "phase 1" in d or "metadata" in d:
@@ -341,6 +364,8 @@ def _run_job(job_id: str) -> None:
                 stage = "Mixing and mastering…"
             elif "prepar" in d or "diffus" in d or "generat" in d:
                 stage = "Recording the music…"
+            if cur["takes"] > 1 and "take" not in stage:
+                stage = f"{stage.rstrip('…')} (take {cur['n'] + 1} of {cur['takes']})…"
             job.update(progress=v, stage=stage)
 
         # snap the length to whole phrases so sections land on the DJ grid
@@ -351,41 +376,82 @@ def _run_job(job_id: str) -> None:
             return round(max(1, round(sec / phrase_sec)) * phrase_sec, 2)
 
         duration = min(snap(float(length["seconds"])), 600.0)
-        # automatic lighter retries if the card runs out of room
-        attempts = [duration] + [snap(d) for d in (270.0, 180.0, 120.0) if d < duration][:2]
-        result, last_err = None, None
-        for attempt_dur in attempts:
-            try:
-                job.update(stage="Recording the music…", eta=_estimate_seconds(attempt_dur))
-                task_type, src = "text2music", None
-                if req.get("remix_file"):
-                    task_type, src = "cover", str(UPLOADS / Path(req["remix_file"]).name)
-                result = engine.make_music(
-                    caption=style, lyrics=lyrics or "", instrumental=instrumental,
-                    duration=attempt_dur, bpm=req.get("bpm") or genre.get("bpm"),
-                    keyscale=req.get("key") or "", language=language, seed=seed,
-                    save_dir=str(WORK), creativity=creativity, progress=progress,
-                    task_type=task_type, src_audio=src,
-                    cover_strength=float(req.get("remix_strength", 0.6)),
-                )
-                if result.success and result.audios:
-                    break
-                last_err = result.error or result.status_message
-            except Exception as e:  # noqa: BLE001
-                last_err = e
-                engine.free_memory()
-                if "memory" not in str(e).lower():
-                    break
-        if not result or not result.success or not result.audios:
+
+        # Several takes, keep the one whose vocals sing the lyrics most clearly.
+        # (Takes of the same song measured anywhere from ~40% to ~90% of words clear.)
+        can_listen = bool(not instrumental and language == "en" and (lyrics or "").strip()
+                          and not req.get("remix_file"))
+        takes = max(1, min(3, int(req.get("takes") or 1))) if can_listen else 1
+        done_takes: list[str] = []
+
+        def record(take_seed: int) -> str:
+            """One recording; lighter automatic retries if the card runs out of room."""
+            nonlocal duration
+            attempts = [duration] + [snap(d) for d in (270.0, 180.0, 120.0) if d < duration][:2]
+            last_err = None
+            for attempt_dur in attempts:
+                try:
+                    job.update(eta=_estimate_seconds(attempt_dur) * max(1, takes - len(done_takes)))
+                    task_type, src = "text2music", None
+                    if req.get("remix_file"):
+                        task_type, src = "cover", str(UPLOADS / Path(req["remix_file"]).name)
+                    result = engine.make_music(
+                        caption=style, lyrics=lyrics or "", instrumental=instrumental,
+                        duration=attempt_dur, bpm=req.get("bpm") or genre.get("bpm"),
+                        keyscale=req.get("key") or "", language=language, seed=take_seed,
+                        save_dir=str(WORK), creativity=creativity, progress=progress,
+                        task_type=task_type, src_audio=src,
+                        cover_strength=float(req.get("remix_strength", 0.6)),
+                    )
+                    if result.success and result.audios:
+                        duration = attempt_dur
+                        return result.audios[0]["path"]
+                    last_err = result.error or result.status_message
+                except Exception as e:  # noqa: BLE001
+                    last_err = e
+                    engine.free_memory()
+                    if "memory" not in str(e).lower():
+                        break
             raise RuntimeError(str(last_err))
 
+        best = None  # (clarity, path, seed)
+        cur["takes"] = takes
+        for n in range(takes):
+            cur["n"] = n
+            take_seed = seed if n == 0 else random.randint(0, 2**31 - 1)
+            job.update(stage="Recording the music…" if takes == 1 else f"Recording take {n + 1} of {takes}…")
+            path = record(take_seed)
+            done_takes.append(path)
+            if takes == 1:
+                best = (None, path, take_seed)
+                break
+            job.update(stage=f"Listening to take {n + 1}…")
+            try:
+                import soundfile as sf
+                data, sr = sf.read(path, always_2d=True)
+                clarity, _heard = listen.clarity(data, sr, lyrics)
+                print(f"[studio] take {n + 1}: vocals {clarity:.0%} clear")
+            except Exception as e:  # noqa: BLE001  (listening is a bonus; never lose a song over it)
+                print(f"[studio] couldn't listen to take {n + 1}: {e}")
+                clarity = None
+            if best is None or (clarity or 0) > (best[0] or 0):
+                if best:
+                    Path(best[1]).unlink(missing_ok=True)
+                best = (clarity, path, take_seed)
+            else:
+                Path(path).unlink(missing_ok=True)
+            if clarity is None or clarity >= 0.85:
+                break  # clear enough (or can't tell) - no need for more takes
+        clarity, path, seed = best
+
         job.update(stage="Saving your song…", progress=0.99)
-        song = _save_song(result.audios[0]["path"], title=title, genre=genre, voice=voice, mood=mood,
+        song = _save_song(path, title=title, genre=genre, voice=voice, mood=mood,
                           length=length, idea=req.get("idea", ""), style=style, lyrics=lyrics or "",
-                          seed=seed, request=req, bass_level=req.get("bass") or "normal")
+                          seed=seed, request=req, bass_level=req.get("bass") or "normal",
+                          clarity=clarity, takes=len(done_takes))
         job.update(state="done", progress=1.0, stage="Done!", song=song,
                    took=round(time.time() - job["started"], 1))
-        _learn_speed(float(length["seconds"]), time.time() - job["started"])
+        _learn_speed(float(length["seconds"]), (time.time() - job["started"]) / len(done_takes))
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
         job.update(state="error", error=friendly_error(e))
@@ -425,7 +491,8 @@ def _song_dir(song_id: str) -> Path:
 
 
 def _save_song(wav_path: str | None, *, title, genre, voice, mood, length, idea, style, lyrics, seed,
-               request, bass_level: str = "normal", audio=None) -> dict:
+               request, bass_level: str = "normal", audio=None, clarity: float | None = None,
+               takes: int = 1) -> dict:
     """Save a finished song. Either moves the engine's file (wav_path) or writes `audio` (data, sr)."""
     import soundfile as sf
     stamp = datetime.now().strftime("%Y-%m-%d %H%M%S")
@@ -460,6 +527,7 @@ def _save_song(wav_path: str | None, *, title, genre, voice, mood, length, idea,
         "mastered": True, "master": report.get("settings", settings), "master_mode": "auto",
         "lufs": report.get("lufs_after"), "lufs_original": report.get("lufs_before"),
         "request": {k: v for k, v in request.items() if k not in ("remix_file",)},
+        "clarity": round(clarity, 3) if clarity is not None else None, "takes": takes,
     }
     (folder / "song.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     if lyrics:
@@ -554,6 +622,7 @@ class MakeReq(BaseModel):
     remix_strength: float = 0.6
     bass: str = "more"
     phrase: int | None = None
+    takes: int = 2
 
 
 @app.get("/api/status")

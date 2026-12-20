@@ -132,7 +132,7 @@ if ($Gpu -eq "nvidia") {
 } else {
   Pip -r (Join-Path $Engine "requirements-rocm.txt")
 }
-Pip "vector-quantize-pytorch==1.27.20" "pywavelets>=1.9.0" "pytorch-wavelets>=1.3.0" diskcache toml "typer-slim>=0.21.1" pyloudnorm qrcode demucs
+Pip "vector-quantize-pytorch==1.27.20" "pywavelets>=1.9.0" "pytorch-wavelets>=1.3.0" diskcache toml "typer-slim>=0.21.1" pyloudnorm qrcode demucs faster-whisper jiwer
 Push-Location $Engine; Pip --no-deps -e .; Pop-Location
 
 # 6. Models
@@ -142,6 +142,7 @@ Push-Location $Engine
 & $Py -m acestep.model_downloader --model acestep-v15-xl-turbo --skip-main 2>&1 | Select-String -Pattern "complete|Downloading|already" | ForEach-Object { "     $_" }
 Pop-Location
 & $Py -c "import sys; sys.path.insert(0, r'$Root\studio'); import engine_bridge, stems; stems._load(); print('     Stem separator ready.')" | ForEach-Object { "$_" }
+& $Py (Join-Path $Root "studio\listen.py") --prepare | ForEach-Object { "     $_" }
 
 # 7. Health check
 Say "Testing your graphics card..."

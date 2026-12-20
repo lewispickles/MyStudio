@@ -39,6 +39,9 @@ async function init() {
   $$("#bassChips .chip").forEach((c, i) => c.title = state.presets.bass[i].hint);
   $("#bassChips").addEventListener("click", () => localStorage.setItem("bass", state.bass || "normal"));
   renderPhrases();
+  state.takes = localStorage.getItem("takes") || "2";
+  renderChips("#takesChips", TAKES, "takes", t => `${t.name} <small>${t.hint}</small>`);
+  $("#takesChips").addEventListener("click", () => localStorage.setItem("takes", state.takes || "2"));
   bindEvents();
   setupNetwork();
   pollStatus();
@@ -46,6 +49,12 @@ async function init() {
   setInterval(() => api("/api/ping", { method: "POST" }).catch(() => {}), 20000);
   api("/api/ping", { method: "POST" }).catch(() => {});
 }
+
+const TAKES = [
+  { id: "1", name: "1 take", hint: "fastest" },
+  { id: "2", name: "Best of 2", hint: "clearer vocals" },
+  { id: "3", name: "Best of 3", hint: "clearest, slowest" },
+];
 
 function renderGenres(group) {
   const groups = ["All", ...new Set(state.presets.genres.map(g => g.group))];
@@ -88,6 +97,7 @@ function renderPhrases() {
 
 function bindEvents() {
   $$(".tab").forEach(t => t.onclick = () => showView(t.dataset.view));
+  $("#language").addEventListener("change", updateMakeButton);
   $("#genreFilters").onclick = e => { const b = e.target.closest("button"); if (b) renderGenres(b.dataset.group); };
   $("#genreGrid").onclick = e => {
     const b = e.target.closest(".genre"); if (!b) return;
@@ -155,6 +165,7 @@ function updateMakeButton() {
   else if (!state.genre) hint = "Now pick a style.";
   else hint = state.voice === "none" ? "Ready! This will be an instrumental." : "Ready when you are!";
   $("#makeHint").textContent = hint;
+  $("#takesBlock").hidden = state.voice === "none" || $("#language").value !== "en" || !!state.remix;
 }
 
 // ------------------------------------------------------------------ status
@@ -236,7 +247,7 @@ function formValues() {
   return {
     idea: $("#idea").value.trim(), genre: state.genre, voice: state.voice, mood: state.mood,
     length: state.length, language: $("#language").value, creativity: +$("#creativity").value,
-    bass: state.bass || "normal", phrase: state.phrase || null,
+    bass: state.bass || "normal", phrase: state.phrase || null, takes: +(state.takes || 2),
     bpm: bpm > 60 ? bpm : null,
     remix_file: state.remix?.file || null, remix_strength: +$("#remixStrength").value,
   };
@@ -322,7 +333,7 @@ function songCard(song) {
   <div class="song-card">
     <div class="song-art" style="--g:linear-gradient(135deg, ${g[0]}, ${g[1]})">
       <span class="icon">${song.icon || "🎵"}</span>
-      <div><h3>${esc(song.title)}</h3><p>${esc(song.genre)} · ${esc(song.voice)}${song.mood ? " · " + esc(song.mood) : ""} · ${fmtTime(song.seconds)}</p></div>
+      <div><h3>${esc(song.title)}</h3><p>${esc(song.genre)} · ${esc(song.voice)}${song.mood ? " · " + esc(song.mood) : ""} · ${fmtTime(song.seconds)}${clarityNote(song)}</p></div>
     </div>
     <div class="song-body">
       <div class="wave-wrap">
@@ -550,6 +561,10 @@ async function setupNetwork() {
 // ------------------------------------------------------------------ utils
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 function enc(s) { return encodeURIComponent(s); }
+function clarityNote(song) {
+  if (song.clarity == null || !(song.takes > 1)) return "";
+  return ` · <span title="The studio recorded ${song.takes} takes and kept the one that sang your lyrics most clearly (${Math.round(song.clarity * 100)}% of words heard exactly)">🎤 best of ${song.takes} takes</span>`;
+}
 function fmtTime(s) { s = Math.max(0, Math.round(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
 function fmtDate(iso) { try { return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" }); } catch { return ""; } }
 let toastT;

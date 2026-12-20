@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0
+
+- **Clearer vocals with Vocal takes.** The studio can record two or three takes of a song, listen to each one, and keep the take that sings your lyrics most clearly. In testing, songs with muddy vocals dropped from about 1 in 5 to about 1 in 25 with "Best of 2" (the new default). It stops early when the first take is already clear. Works for English vocals.
+- **More singable lyrics.** Lyric drafts are now also checked for comfortable line lengths, which helps the singer stay clear.
+- The finished song shows when it was picked from several takes.
+
 ## 1.0.1
 
 - Updates are quicker: graphics card support is no longer re-checked from scratch on every update.

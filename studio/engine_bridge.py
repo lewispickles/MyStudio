@@ -212,10 +212,10 @@ class Engine:
                    bpm: int | None, keyscale: str, language: str, seed: int, save_dir: str,
                    creativity: float = 0.5, progress=None, audio_format: str = "wav",
                    task_type: str = "text2music", src_audio: str | None = None,
-                   cover_strength: float = 1.0):
+                   cover_strength: float = 1.0, extra: dict | None = None):
         from acestep.inference import GenerationParams, GenerationConfig, generate_music
 
-        params = GenerationParams(
+        kw = dict(
             task_type=task_type,
             caption=caption[:512],
             lyrics="[Instrumental]" if instrumental else lyrics[:4096],
@@ -242,6 +242,9 @@ class Engine:
             dcw_high_scaler=float(self.settings.get("dcw_high_scaler", 0.06)),
             enable_normalization=False,  # the studio's own mastering handles levels
         )
+        kw.update(self.settings.get("extra_params", {}))
+        kw.update(extra or {})
+        params = GenerationParams(**kw)
         config = GenerationConfig(
             batch_size=1,
             use_random_seed=seed < 0,

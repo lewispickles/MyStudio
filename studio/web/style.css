@@ -291,3 +291,7 @@ a.cta.as-link { display: inline-block; text-decoration: none; color: #fff; text-
 .modal-x.static { position: static; }
 .notes { white-space: pre-wrap; line-height: 1.6; color: var(--text); max-height: 60vh; overflow: auto; }
 @media (max-width: 640px) { .mode-badge { font-size: 9px; padding: 2px 6px; } }
+
+/* vocal takes */
+#takesBlock[hidden] { display: none; }
+.small-note { font-size: .8rem; margin: .4rem 0 0; line-height: 1.4; }
